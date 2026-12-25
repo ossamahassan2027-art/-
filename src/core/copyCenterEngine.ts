@@ -373,6 +373,190 @@ export function getEffectiveCopyStatus(copy: GeneratedCopyRecord): CopyStatusLab
   return 'مفعلة';
 }
 
+// --- Phone Normalization, Share URL & Device Detection Helpers ---
+
+function convertArabicDigitsToAscii(input: string): string {
+  return String(input || '')
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+}
+
+/**
+ * Normalizes Egyptian phone numbers starting with 01 into international format 201xxxxxxxxx.
+ * Rejects empty or invalid numbers with a clear Arabic error message.
+ */
+export function normalizeEgyptPhone(raw: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const ascii = convertArabicDigitsToAscii(raw).trim();
+  if (!ascii) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'يرجى إدخال رقم موبايل المستلم أولاً قبل الإرسال على واتساب.',
+    };
+  }
+  let digits = ascii.replace(/\D+/g, '');
+  if (!digits) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'رقم الموبايل غير صحيح. يرجى كتابة أرقام فقط مثل: 01012345678.',
+    };
+  }
+  // Strip international prefix 00
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  }
+  // Egyptian mobile: 010 / 011 / 012 / 015 + 8 digits (11 digits total)
+  if (/^01[0125]\d{8}$/.test(digits)) {
+    return { valid: true, normalized: `2${digits}` };
+  }
+  // Egyptian mobile missing leading 0: 10 / 11 / 12 / 15 + 8 digits (10 digits)
+  if (/^1[0125]\d{8}$/.test(digits)) {
+    return { valid: true, normalized: `20${digits}` };
+  }
+  // Already in Egyptian international format 201[0125]xxxxxxxx (12 digits)
+  if (/^201[0125]\d{8}$/.test(digits)) {
+    return { valid: true, normalized: digits };
+  }
+  // Other valid Egyptian local numbers starting with 01 but wrong length
+  if (digits.startsWith('01')) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'رقم الموبايل المصري غير مكتمل أو غير صحيح (يجب أن يكون 11 رقم يبدأ بـ 010 أو 011 أو 012 أو 015).',
+    };
+  }
+  if (digits.startsWith('201')) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'رقم الموبايل الدولي غير مكتمل (يجب أن يكون 12 رقم بصيغة 201xxxxxxxxx).',
+    };
+  }
+  // Allow other valid international numbers (10..15 digits, not starting with 0)
+  if (!digits.startsWith('0') && digits.length >= 10 && digits.length <= 15) {
+    return { valid: true, normalized: digits };
+  }
+  return {
+    valid: false,
+    normalized: '',
+    error: 'رقم الموبايل غير صحيح. مثال صحيح: 01012345678 أو 201012345678.',
+  };
+}
+
+export function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Huawei|HarmonyOS/i.test(ua)) {
+    return true;
+  }
+  if (typeof window !== 'undefined' && navigator.maxTouchPoints > 1 && window.innerWidth <= 900) {
+    return true;
+  }
+  return false;
+}
+
+export function buildCopyShareUrl(
+  copy: {
+    copyId: string;
+    activationToken: string;
+    copyType: CopyTypeId;
+    expiresAt: string | null;
+    childCode?: string;
+    recipientName?: string;
+  },
+  baseOrigin?: string
+): string {
+  let base = baseOrigin || '';
+  if (!base && typeof window !== 'undefined') {
+    const cleanPath = window.location.pathname && window.location.pathname !== '/'
+      ? window.location.pathname
+      : '/';
+    base = `${window.location.origin}${cleanPath}`;
+  }
+  if (!base) {
+    base = 'https://bedaia.vercel.app/';
+  }
+  const normalizedBase = base.endsWith('/') ? base : base.includes('?') ? base : `${base}/`;
+  const params = new URLSearchParams();
+  params.set('copy', copy.copyId);
+  params.set('token', copy.activationToken);
+  params.set('role', copy.copyType);
+  if (copy.copyType === 'parent' && copy.childCode) {
+    params.set('child', copy.childCode.trim());
+  }
+  params.set('exp', copy.expiresAt || 'none');
+  if (copy.recipientName) {
+    params.set('name', copy.recipientName.trim());
+  }
+  return `${normalizedBase}?${params.toString()}`;
+}
+
+export interface ParsedCopyLinkParams {
+  copyId: string;
+  token: string;
+  role: CopyTypeId;
+  childCode: string;
+  expiresAt: string | null;
+  recipientName: string;
+}
+
+export function parseCopyLinkParams(search?: string): ParsedCopyLinkParams | null {
+  const rawSearch = search ?? (typeof window !== 'undefined' ? window.location.search : '');
+  if (!rawSearch) return null;
+  try {
+    const params = new URLSearchParams(rawSearch);
+    const copyId = (params.get('copy') || '').trim();
+    const token = (params.get('token') || '').trim();
+    const roleRaw = (params.get('role') || '').trim() as CopyTypeId;
+    if (!copyId || !token || !roleRaw || !(roleRaw in COPY_TYPE_LABELS)) {
+      return null;
+    }
+    const expRaw = (params.get('exp') || '').trim();
+    return {
+      copyId,
+      token,
+      role: roleRaw,
+      childCode: (params.get('child') || '').trim(),
+      expiresAt: !expRaw || expRaw === 'none' ? null : expRaw,
+      recipientName: (params.get('name') || '').trim(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export function createCopyRecord(params: {
   copyType: CopyTypeId;
   recipientName: string;
@@ -385,11 +569,24 @@ export function createCopyRecord(params: {
   childCode?: string;
   childName?: string;
   notes: string;
+  baseOrigin?: string;
 }): GeneratedCopyRecord {
   const existing = loadCopiesLog();
   const now = new Date().toISOString();
   const copyNumber = generateNextCopyNumber(existing);
   const copyId = `copy_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const activationToken = generateActivationToken();
+  const shareUrl = buildCopyShareUrl(
+    {
+      copyId,
+      activationToken,
+      copyType: params.copyType,
+      expiresAt: params.expiresAt,
+      childCode: params.childCode,
+      recipientName: params.recipientName.trim(),
+    },
+    params.baseOrigin
+  );
   const rec: GeneratedCopyRecord = {
     copyId,
     copyNumber,
@@ -401,7 +598,9 @@ export function createCopyRecord(params: {
     createdAt: now,
     expiresAt: params.expiresAt,
     status: params.copyType === 'trial' ? 'تجريبية' : 'مفعلة',
-    activationToken: generateActivationToken(),
+    activationToken,
+    shareUrl,
+    whatsappSent: false,
     unbindCode: generateOneTimeUnbindCode(),
     unbindCodeUsed: false,
     assignedChildCodes: params.assignedChildCodes,
@@ -419,12 +618,23 @@ export function createCopyRecord(params: {
         actorName: params.createdByName.trim() || COPY_TYPE_LABELS[params.createdByRole],
         actorRole: params.createdByRole,
         action: 'توليد النسخة',
-        details: `تم توليد ${COPY_TYPE_LABELS[params.copyType]} باسم ${params.recipientName.trim()}`,
+        details: `تم توليد ${COPY_TYPE_LABELS[params.copyType]} باسم ${params.recipientName.trim()} — اللينك: ${shareUrl}`,
         timestamp: now,
       },
     ],
   };
-  saveCopiesLog([rec, ...existing]);
+
+  const savedOk = saveCopiesLog([rec, ...existing]);
+  if (!savedOk) {
+    throw new Error('تعذر حفظ النسخة في سجل النسخ على الجهاز (مساحة التخزين ممتلئة أو محظورة).');
+  }
+
+  // Verify persistence in localStorage before reporting success
+  const verifyList = loadCopiesLog();
+  if (!verifyList.some((x) => x.copyId === rec.copyId)) {
+    throw new Error('تعذر التحقق من حفظ النسخة في سجل النسخ بعد الإنشاء.');
+  }
+
   appendCopyActivity({
     copyId,
     copyNumber,
@@ -451,6 +661,44 @@ export function updateCopyRecord(
   return updated;
 }
 
+export function markCopyWhatsappSent(
+  copyId: string,
+  target: 'mobile' | 'desktop'
+): GeneratedCopyRecord | null {
+  const now = new Date().toISOString();
+  const updated = updateCopyRecord(copyId, (prev) => ({
+    ...prev,
+    whatsappSent: true,
+    lastWhatsappSentAt: now,
+    lastWhatsappTarget: target,
+    lastFollowUpAt: now,
+    activityLog: [
+      {
+        id: `act_wa_${Date.now()}`,
+        copyId: prev.copyId,
+        copyNumber: prev.copyNumber,
+        actorName: prev.createdByName || 'المركز الأساسي',
+        actorRole: prev.createdByRole || 'main_center',
+        action: 'إرسال واتساب',
+        details: `تم فتح واتساب (${target === 'mobile' ? 'موبايل' : 'كمبيوتر'}) لإرسال النسخة`,
+        timestamp: now,
+      },
+      ...(prev.activityLog || []),
+    ],
+  }));
+  if (updated) {
+    appendCopyActivity({
+      copyId: updated.copyId,
+      copyNumber: updated.copyNumber,
+      actorName: updated.createdByName || 'المركز الأساسي',
+      actorRole: updated.createdByRole || 'main_center',
+      action: 'إرسال واتساب',
+      details: `${target === 'mobile' ? 'موبايل' : 'كمبيوتر'} — ${updated.recipientPhone}`,
+    });
+  }
+  return updated;
+}
+
 export function deleteCopyFromLog(copyId: string): boolean {
   const list = loadCopiesLog();
   const next = list.filter((item) => item.copyId !== copyId);
@@ -460,23 +708,72 @@ export function deleteCopyFromLog(copyId: string): boolean {
 }
 
 // --- WhatsApp Helper ---
-export function buildCopyWhatsappUrl(
+export function buildCopyWhatsappMessage(
   copy: GeneratedCopyRecord,
-  centerName: string
+  centerName: string,
+  centerPhone?: string
 ): string {
-  const digits = (copy.recipientPhone || '').replace(/\D+/g, '');
+  const link = copy.shareUrl || buildCopyShareUrl(copy);
+  const contactLine = (centerPhone || '').trim();
   const lines = [
     `السلام عليكم ${copy.recipientName}`,
-    `مرفق لحضرتك ${COPY_TYPE_LABELS[copy.copyType]} من ${centerName || 'المركز'}.`,
+    `تم تجهيز ${COPY_TYPE_LABELS[copy.copyType]} الخاصة بحضرتك من ${centerName || 'المركز'}.`,
     `رقم النسخة: ${copy.copyNumber}`,
+    `الرابط: ${link}`,
     copy.expiresAt ? `تاريخ الانتهاء: ${copy.expiresAt}` : 'الصلاحية: بدون انتهاء',
     copy.copyType === 'parent' && copy.childCode
-      ? `كود الطفل لفتح النسخة أول مرة: ${copy.childCode}`
-      : 'النسخة مفعلة وجاهزة للفتح مباشرة على جهاز واحد بدون كلمة مرور.',
-    'يرجى فتح الملف المرفق وحفظه على جهازك.',
+      ? `طريقة الفتح: افتح اللينك واكتب كود الطفل التالي: ${copy.childCode}`
+      : 'طريقة الفتح: تفتح مباشرة بدون باسورد على جهاز واحد.',
   ];
-  const msg = encodeURIComponent(lines.join('\n'));
-  return digits ? `https://wa.me/${digits}?text=${msg}` : `https://wa.me/?text=${msg}`;
+  if (contactLine) {
+    lines.push(`للتواصل مع المركز: ${contactLine}`);
+  }
+  return lines.join('\n');
+}
+
+export function buildCopyWhatsappUrls(
+  copy: GeneratedCopyRecord,
+  centerName: string,
+  centerPhone?: string,
+  phoneOverride?: string
+): {
+  valid: boolean;
+  error?: string;
+  normalizedPhone: string;
+  message: string;
+  mobileUrl: string;
+  desktopUrl: string;
+} {
+  const phoneCheck = normalizeEgyptPhone(phoneOverride ?? copy.recipientPhone ?? '');
+  const message = buildCopyWhatsappMessage(copy, centerName, centerPhone);
+  const encoded = encodeURIComponent(message);
+  if (!phoneCheck.valid) {
+    return {
+      valid: false,
+      error: phoneCheck.error,
+      normalizedPhone: '',
+      message,
+      mobileUrl: '',
+      desktopUrl: '',
+    };
+  }
+  return {
+    valid: true,
+    normalizedPhone: phoneCheck.normalized,
+    message,
+    mobileUrl: `https://wa.me/${phoneCheck.normalized}?text=${encoded}`,
+    desktopUrl: `https://web.whatsapp.com/send?phone=${phoneCheck.normalized}&text=${encoded}`,
+  };
+}
+
+export function buildCopyWhatsappUrl(
+  copy: GeneratedCopyRecord,
+  centerName: string,
+  centerPhone?: string
+): string {
+  const res = buildCopyWhatsappUrls(copy, centerName, centerPhone);
+  if (res.valid) return res.mobileUrl;
+  return `https://wa.me/?text=${encodeURIComponent(res.message)}`;
 }
 
 // --- Update File (Offline Remote Control) ---

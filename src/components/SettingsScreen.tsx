@@ -89,6 +89,7 @@ interface SettingsScreenProps {
   onOpenSaveBackupModal?: () => void;
   onDailyBackupUpdated?: () => Promise<void> | void;
   onNotify: (message: string) => void;
+  isNonMainCopy?: boolean;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
@@ -109,8 +110,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onOpenSaveBackupModal,
   onDailyBackupUpdated,
   onNotify,
+  isNonMainCopy = false,
 }) => {
-  const currentTab = screen.tabs.find((t) => t.id === activeTabId) ?? screen.tabs[0];
+  const visibleTabs = useMemo(
+    () => (isNonMainCopy ? screen.tabs.filter((t) => t.id !== 'copy_center') : screen.tabs),
+    [isNonMainCopy, screen.tabs]
+  );
+  const currentTab = visibleTabs.find((t) => t.id === activeTabId) ?? visibleTabs[0];
   const [newPaymentLabel, setNewPaymentLabel] = useState('');
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [backupStatus, setBackupStatus] = useState<{
@@ -731,7 +737,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           aria-label="تبويبات الإعدادات"
         >
           <div className="top-tabs-bar">
-            {screen.tabs.map((tab) => {
+            {visibleTabs.map((tab) => {
               const isActive = tab.id === currentTab.id;
               return (
                 <button
@@ -2093,7 +2099,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       )}
 
       {/* Tab 6.5: مركز توليد النسخ والمزامنة الذكية */}
-      {currentTab.id === 'copy_center' && (
+      {!isNonMainCopy && currentTab.id === 'copy_center' && (
         <CopyCenterSection
           settings={settings}
           onNotify={onNotify}

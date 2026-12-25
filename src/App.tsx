@@ -37,7 +37,12 @@ import {
   saveSettings,
 } from './core/database';
 import {
+  COPY_TYPE_LABELS,
+  getDaysUntilExpiry,
+  getOrCreateDeviceId,
+  loadCopiesLog,
   loadUserLoginConfig,
+  parseCopyLinkParams,
   verifyOptionalUserLogin,
 } from './core/copyCenterEngine';
 import { forceCloseAllModals, requestCloseTopModal } from './core/modalManager';
@@ -446,6 +451,72 @@ export default function App() {
     return { code, token };
   }, []);
 
+  const copyLinkParams = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    return parseCopyLinkParams(window.location.search);
+  }, []);
+
+  const copyLinkRecord = useMemo(() => {
+    if (!copyLinkParams) return null;
+    return loadCopiesLog().find((c) => c.copyId === copyLinkParams.copyId) ?? null;
+  }, [copyLinkParams]);
+
+  const [parentLinkUnlocked, setParentLinkUnlocked] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const p = parseCopyLinkParams(window.location.search);
+    if (!p || p.role !== 'parent') return false;
+    try {
+      return localStorage.getItem(`rehab_parent_unlocked_${p.copyId}`) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [parentCodeInput, setParentCodeInput] = useState('');
+  const [parentCodeErr, setParentCodeErr] = useState('');
+
+  const isNonMainCopyLink = Boolean(copyLinkParams && copyLinkParams.role !== 'main_center');
+
+  // Bind non-main copy link to the first device that opens it
+  const copyLinkDeviceBlocked = useMemo(() => {
+    if (!copyLinkParams || copyLinkParams.role === 'main_center') return false;
+    try {
+      const bindKey = `rehab_link_dev_${copyLinkParams.copyId}`;
+      const myDev = getOrCreateDeviceId();
+      const existing = localStorage.getItem(bindKey);
+      if (!existing) {
+        localStorage.setItem(bindKey, myDev);
+        return false;
+      }
+      return existing !== myDev;
+    } catch {
+      return false;
+    }
+  }, [copyLinkParams]);
+
+  const effectiveCopyExpiry = copyLinkRecord?.expiresAt ?? copyLinkParams?.expiresAt ?? null;
+  const copyDaysLeft = useMemo(
+    () => (isNonMainCopyLink ? getDaysUntilExpiry(effectiveCopyExpiry) : null),
+    [isNonMainCopyLink, effectiveCopyExpiry]
+  );
+
+  // Sync activeUserRole softly when opening a non-main copy link (does not delete/alter saved settings)
+  const effectiveSettings = useMemo<SystemSettings>(() => {
+    if (!copyLinkParams || copyLinkParams.role === 'main_center') return settings;
+    const roleMap: Record<string, SystemSettings['activeUserRole']> = {
+      manager: 'manager',
+      secretary: 'reception',
+      specialist: 'specialist',
+      parent: 'parent',
+      trial: 'manager',
+    };
+    const mapped = roleMap[copyLinkParams.role] || settings.activeUserRole;
+    return {
+      ...settings,
+      activeUserRole: mapped,
+      activeActorName: copyLinkRecord?.recipientName || copyLinkParams.recipientName || settings.activeActorName,
+    };
+  }, [copyLinkParams, copyLinkRecord, settings]);
+
   if (parentViewParams) {
     return (
       <ParentPortalView
@@ -457,7 +528,194 @@ export default function App() {
     );
   }
 
-  if (optLoginLocked) {
+  // Handle Generated Copy Link states (stopped / expired / wrong device / parent child-code gate)
+  if (copyLinkParams && copyLinkParams.role !== 'main_center') {
+    const isStopped = copyLinkRecord?.status === 'موقوفة';
+    const isExpired = copyDaysLeft !== null && copyDaysLeft < 0;
+    const centerContact = settings.whatsapp || settings.phone || settings.centerName || 'المركز';
+
+    if (isStopped) {
+      return (
+        <div
+          className="min-h-screen w-full flex items-center justify-center p-4"
+          style={{ background: 'var(--background)', color: 'var(--text)' }}
+        >
+          <div className="card max-w-md w-full p-5 text-center flex flex-col gap-2">
+            <h1 className="text-base font-bold text-rose-700">هذه النسخة موقوفة مؤقتاً</h1>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              بياناتك محفوظة ولم يتم حذفها. يرجى التواصل مع المركز: <strong>{centerContact}</strong>
+            </p>
+          </div>
+          <div
+            className="no-print fixed bottom-0 left-0 right-0 h-[22px] z-20 flex items-center justify-center px-2 text-[10.5px] leading-none pointer-events-none select-none"
+            style={{ opacity: 0.6, background: 'var(--surface)', color: 'var(--text-muted)', borderTop: '1px solid var(--border)' }}
+          >
+            حقوق الملكية محفوظة - تصميم وتطوير أسامه الصماد 01069579757
+          </div>
+        </div>
+      );
+    }
+
+    if (isExpired) {
+      return (
+        <div
+          className="min-h-screen w-full flex items-center justify-center p-4"
+          style={{ background: 'var(--background)', color: 'var(--text)' }}
+        >
+          <div className="card max-w-md w-full p-5 text-center flex flex-col gap-2">
+            <h1 className="text-base font-bold text-rose-700">انتهت صلاحية هذه النسخة</h1>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              تاريخ الانتهاء: <strong dir="ltr">{effectiveCopyExpiry}</strong>. بياناتك محفوظة ولم يتم حذفها. يرجى التواصل مع المركز للتجديد: <strong>{centerContact}</strong>
+            </p>
+          </div>
+          <div
+            className="no-print fixed bottom-0 left-0 right-0 h-[22px] z-20 flex items-center justify-center px-2 text-[10.5px] leading-none pointer-events-none select-none"
+            style={{ opacity: 0.6, background: 'var(--surface)', color: 'var(--text-muted)', borderTop: '1px solid var(--border)' }}
+          >
+            حقوق الملكية محفوظة - تصميم وتطوير أسامه الصماد 01069579757
+          </div>
+        </div>
+      );
+    }
+
+    if (copyLinkDeviceBlocked) {
+      return (
+        <div
+          className="min-h-screen w-full flex items-center justify-center p-4"
+          style={{ background: 'var(--background)', color: 'var(--text)' }}
+        >
+          <div className="card max-w-md w-full p-5 text-center flex flex-col gap-2">
+            <h1 className="text-base font-bold text-rose-700">هذه النسخة مفعلة لجهاز واحد فقط، تواصل مع المركز</h1>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              للتواصل: <strong>{centerContact}</strong>
+            </p>
+          </div>
+          <div
+            className="no-print fixed bottom-0 left-0 right-0 h-[22px] z-20 flex items-center justify-center px-2 text-[10.5px] leading-none pointer-events-none select-none"
+            style={{ opacity: 0.6, background: 'var(--surface)', color: 'var(--text-muted)', borderTop: '1px solid var(--border)' }}
+          >
+            حقوق الملكية محفوظة - تصميم وتطوير أسامه الصماد 01069579757
+          </div>
+        </div>
+      );
+    }
+
+    if (copyLinkParams.role === 'parent') {
+      const targetChildCode = (copyLinkRecord?.childCode || copyLinkParams.childCode || '').trim();
+      if (!parentLinkUnlocked) {
+        return (
+          <div
+            className="min-h-screen w-full flex items-center justify-center p-4"
+            style={{ background: 'var(--background)', color: 'var(--text)' }}
+          >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const entered = parentCodeInput.trim().toUpperCase();
+                if (!entered) {
+                  setParentCodeErr('يرجى إدخال كود الطفل.');
+                  return;
+                }
+                if (targetChildCode && entered !== targetChildCode.toUpperCase()) {
+                  setParentCodeErr('كود الطفل غير صحيح، يرجى التأكد من المركز.');
+                  return;
+                }
+                try {
+                  localStorage.setItem(`rehab_parent_unlocked_${copyLinkParams.copyId}`, '1');
+                } catch {
+                  // ignore
+                }
+                setParentCodeErr('');
+                setParentLinkUnlocked(true);
+              }}
+              className="card max-w-sm w-full p-5 flex flex-col gap-3 text-center"
+            >
+              <h1 className="text-base font-bold">
+                نسخة ولي الأمر — {settings.centerName || 'مركز التأهيل'}
+              </h1>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                أدخل كود الطفل بالمركز لفتح النسخة (بدون كلمة مرور):
+              </p>
+              <input
+                type="text"
+                value={parentCodeInput}
+                onChange={(e) => {
+                  setParentCodeInput(e.target.value);
+                  setParentCodeErr('');
+                }}
+                placeholder="مثال: C-001"
+                dir="ltr"
+                className="h-10 px-3 rounded border text-center font-mono-tabular text-sm"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+              />
+              {parentCodeErr && <p className="text-xs text-rose-600 font-medium">{parentCodeErr}</p>}
+              <button type="submit" className="btn btn-pri w-full justify-center">
+                فتح النسخة
+              </button>
+            </form>
+            <div
+              className="no-print fixed bottom-0 left-0 right-0 h-[22px] z-20 flex items-center justify-center px-2 text-[10.5px] leading-none pointer-events-none select-none"
+              style={{ opacity: 0.6, background: 'var(--surface)', color: 'var(--text-muted)', borderTop: '1px solid var(--border)' }}
+            >
+              حقوق الملكية محفوظة - تصميم وتطوير أسامه الصماد 01069579757
+            </div>
+          </div>
+        );
+      }
+
+      const foundLocalChild = (childrenRecords as ChildProfileRecord[]).find(
+        (c) =>
+          !c.archived &&
+          c.code.trim().toUpperCase() === targetChildCode.toUpperCase()
+      );
+      if (foundLocalChild) {
+        return (
+          <>
+            <ParentPortalView
+              settings={effectiveSettings}
+              childrenRecords={childrenRecords as ChildProfileRecord[]}
+              initialChildCode={foundLocalChild.code}
+              initialToken={foundLocalChild.parentAccessCode || targetChildCode}
+              allowChildCodeMatch={true}
+            />
+            <div
+              className="no-print fixed bottom-0 left-0 right-0 h-[22px] z-20 flex items-center justify-center px-2 text-[10.5px] leading-none pointer-events-none select-none"
+              style={{ opacity: 0.6, background: 'var(--surface)', color: 'var(--text-muted)', borderTop: '1px solid var(--border)' }}
+            >
+              حقوق الملكية محفوظة - تصميم وتطوير أسامه الصماد 01069579757
+            </div>
+          </>
+        );
+      }
+
+      return (
+        <div
+          className="min-h-screen w-full flex items-center justify-center p-4"
+          style={{ background: 'var(--background)', color: 'var(--text)' }}
+        >
+          <div className="card max-w-md w-full p-5 text-center flex flex-col gap-2">
+            <h1 className="text-base font-bold">
+              تم فتح نسخة ولي الأمر — {settings.centerName || 'مركز التأهيل'}
+            </h1>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+              تم التحقق بنجاح من كود الطفل <strong dir="ltr">{targetChildCode || '-'}</strong>. هذه النسخة مخصصة للعرض فقط على جهازك. لعرض آخر الجلسات والتقارير على هذا الجهاز، اطلب من المركز إرسال نسخة ملف HTML أوفلاين للطفل أو ملف المزامنة.
+            </p>
+            {centerContact && (
+              <p className="text-xs font-medium">للتواصل مع المركز: <strong dir="ltr">{centerContact}</strong></p>
+            )}
+          </div>
+          <div
+            className="no-print fixed bottom-0 left-0 right-0 h-[22px] z-20 flex items-center justify-center px-2 text-[10.5px] leading-none pointer-events-none select-none"
+            style={{ opacity: 0.6, background: 'var(--surface)', color: 'var(--text-muted)', borderTop: '1px solid var(--border)' }}
+          >
+            حقوق الملكية محفوظة - تصميم وتطوير أسامه الصماد 01069579757
+          </div>
+        </div>
+      );
+    }
+  }
+
+  if (optLoginLocked && !isNonMainCopyLink) {
     return (
       <div
         className="min-h-screen w-full flex items-center justify-center p-4"
@@ -527,11 +785,24 @@ export default function App() {
           className="text-lg sm:text-xl font-bold whitespace-nowrap -rotate-[22deg]"
           style={{ color: 'rgba(15, 23, 42, 0.035)' }}
         >
-          {settings.activeActorName || settings.centerName || 'المركز الأساسي'} · MAIN-0001
+          {isNonMainCopyLink && copyLinkParams
+            ? `${effectiveSettings.activeActorName || COPY_TYPE_LABELS[copyLinkParams.role]} · ${copyLinkRecord?.copyNumber || copyLinkParams.copyId}`
+            : `${settings.activeActorName || settings.centerName || 'المركز الأساسي'} · MAIN-0001`}
         </span>
       </div>
+
+      {/* 3-day expiry warning bar inside non-main copy links */}
+      {isNonMainCopyLink && copyDaysLeft !== null && copyDaysLeft <= 3 && (
+        <div
+          role="status"
+          className="no-print bg-amber-50 border-b border-amber-300 text-amber-900 text-xs px-3 py-1.5 text-center font-medium shrink-0"
+        >
+          تنبيه: متبقي <strong>{copyDaysLeft}</strong> يوم على انتهاء صلاحية هذه النسخة ({effectiveCopyExpiry}).
+        </div>
+      )}
+
       <Header
-        settings={settings}
+        settings={effectiveSettings}
         uiTheme={uiTheme}
         isSidebarOpen={isMobileSidebarOpen}
         onChangeUiTheme={setUiTheme}
@@ -592,6 +863,7 @@ export default function App() {
                 onOpenSaveBackupModal={() => setSaveBackupModalOpen(true)}
                 onDailyBackupUpdated={handleRefreshDailyBackup}
                 onNotify={showToast}
+                isNonMainCopy={isNonMainCopyLink}
               />
             ) : activeScreen === 'library' ? (
               <LibraryScreen

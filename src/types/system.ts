@@ -1267,6 +1267,10 @@ export interface GeneratedCopyRecord {
   childName?: string;
   customPermissions: CopyPermissionsMap;
   lastFollowUpAt: string;
+  shareUrl?: string;
+  whatsappSent?: boolean;
+  lastWhatsappSentAt?: string;
+  lastWhatsappTarget?: 'mobile' | 'desktop';
   notes: string;
   problems: CopyProblemRecord[];
   activityLog: CopyActivityEntry[];

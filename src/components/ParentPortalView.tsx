@@ -25,6 +25,7 @@ interface ParentPortalViewProps {
   childrenRecords: ChildProfileRecord[];
   initialChildCode: string;
   initialToken: string;
+  allowChildCodeMatch?: boolean;
 }
 
 export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
@@ -32,6 +33,7 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
   childrenRecords,
   initialChildCode,
   initialToken,
+  allowChildCodeMatch = false,
 }) => {
   const [enteredCodeInput, setEnteredCodeInput] = useState(initialToken);
   const [plans, setPlans] = useState<TreatmentPlanRecord[]>([]);
@@ -44,10 +46,10 @@ export const ParentPortalView: React.FC<ParentPortalViewProps> = ({
   const matchedChild = childrenRecords.find(
     (c) =>
       !c.archived &&
-      c.code === initialChildCode &&
+      c.code.trim().toUpperCase() === initialChildCode.trim().toUpperCase() &&
       !c.parentLinkRevoked &&
-      Boolean(c.parentAccessCode) &&
-      c.parentAccessCode === enteredCodeInput.trim()
+      (allowChildCodeMatch ||
+        (Boolean(c.parentAccessCode) && c.parentAccessCode === enteredCodeInput.trim()))
   );
 
   useEffect(() => {
