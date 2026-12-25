@@ -1,0 +1,198 @@
+@import "tailwindcss";
+
+:root {
+  --color-primary: var(--primary, #0284c7);
+  --color-primary-hover: #0369a1;
+  --color-primary-soft: var(--primary-light, #e0f2fe);
+  --color-secondary: var(--secondary, #64748b);
+  --color-secondary-soft: var(--secondary-light, #e2e8f0);
+  --app-font-scale: 1;
+}
+
+html {
+  font-family: "Cairo", "IBM Plex Sans Arabic", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.font-mono-tabular {
+  font-family: "IBM Plex Mono", "Cairo", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Guarantee full names never clip or truncate regardless of font scale */
+.full-name-display {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* Harmonized theme.css visual layer across all interactive screens (preserves print sheets & logic) */
+@media screen {
+  main .bg-white:not(.print-only-full):not(.print-only-full *) {
+    background-color: var(--surface) !important;
+    color: var(--text);
+  }
+
+  main .bg-slate-50:not(.print-only-full):not(.print-only-full *),
+  main .bg-slate-100:not(.print-only-full):not(.print-only-full *) {
+    background-color: var(--surface-2) !important;
+  }
+
+  main .border-slate-200:not(.print-only-full):not(.print-only-full *),
+  main .border-slate-100:not(.print-only-full):not(.print-only-full *) {
+    border-color: var(--border) !important;
+  }
+
+  main .text-slate-900:not(.print-only-full):not(.print-only-full *),
+  main .text-slate-800:not(.print-only-full):not(.print-only-full *) {
+    color: var(--text);
+  }
+
+  main .text-slate-700:not(.print-only-full):not(.print-only-full *),
+  main .text-slate-600:not(.print-only-full):not(.print-only-full *),
+  main .text-slate-500:not(.print-only-full):not(.print-only-full *) {
+    color: var(--text-muted);
+  }
+
+  /* Card depth, rounded corners & accent hover from theme.css */
+  main section.rounded-lg.border:not(.print-only-full),
+  main article.rounded-lg.border:not(.print-only-full),
+  main form.rounded-lg.border:not(.print-only-full),
+  main div.bg-white.border.rounded-lg:not(.print-only-full):not(.print-only-full *) {
+    border-radius: var(--card-radius);
+    box-shadow: var(--card-shadow);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  main article.rounded-lg.border:not(.print-only-full):hover {
+    border-color: var(--primary) !important;
+  }
+
+  /* Modals inside screens match theme.css .modal-w look */
+  main [role="dialog"] > div:not(.print-only-full) {
+    border-radius: var(--card-radius);
+    box-shadow: 0 15px 30px rgba(0, 0, 0, 0.3);
+    border-color: var(--border) !important;
+    background-color: var(--surface) !important;
+    color: var(--text);
+  }
+
+  /* Tabs unified with theme.css .tab-btn styling */
+  main [role="tablist"] {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--card-radius);
+    padding: 6px 8px;
+    box-shadow: var(--card-shadow);
+    flex-wrap: wrap;
+  }
+
+  main [role="tablist"] button[role="tab"] {
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+    font-weight: 700;
+    transition: all 0.15s ease;
+  }
+
+  main [role="tablist"] button[role="tab"][aria-selected="false"] {
+    background-color: var(--surface-2) !important;
+    color: var(--text-muted) !important;
+  }
+
+  main [role="tablist"] button[role="tab"][aria-selected="false"]:hover {
+    border-color: var(--primary) !important;
+    color: var(--primary) !important;
+  }
+
+  main [role="tablist"] button[role="tab"][aria-selected="true"] {
+    background-color: var(--primary) !important;
+    color: #ffffff !important;
+    border-color: var(--primary) !important;
+  }
+
+  /* Tables unified with theme.css styling */
+  main table:not(.print-only-full *) th {
+    background-color: var(--surface-2);
+    color: var(--text-muted);
+    border-color: var(--border);
+  }
+
+  main table:not(.print-only-full *) td {
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  /* Form controls unified with theme.css .f-ctrl styling */
+  main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not(.print-only-full *),
+  main select:not(.print-only-full *),
+  main textarea:not(.print-only-full *) {
+    background-color: var(--surface);
+    color: var(--text);
+    border-color: var(--border);
+    border-radius: 6px;
+  }
+
+  main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):focus,
+  main select:focus,
+  main textarea:focus {
+    border-color: var(--primary) !important;
+    outline: none;
+  }
+}
+
+/* Smooth subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+@media print {
+  html,
+  body,
+  #root,
+  .h-screen,
+  main {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-full {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}

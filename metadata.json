@@ -1,0 +1,6 @@
+{
+  "name": "نظام إدارة مركز التأهيل المتكامل",
+  "description": "نظام إداري متكامل لإدارة مراكز التأهيل يعمل بدون إنترنت مع قاعدة بيانات محلية وإعدادات هوية شاملة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

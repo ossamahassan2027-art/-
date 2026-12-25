@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="day" data-density="normal" data-fontsize="medium">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>قالب النظام</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="theme.css" />
+</head>
+<body>
+  <div id="appToastContainer" class="app-toast-container" aria-live="polite"></div>
+
+  <!-- Header (Single Line <= 44px) -->
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button type="button" class="btn btn-ghost btn-sm" data-sidebar-toggle="true">☰ القائمة</button>
+      <span class="fb-live-conn-pill is-online">🟢 متصل</span>
+      <button type="button" class="badge" style="background:var(--warning);color:#000;border:none;cursor:pointer;">👑 الصلاحية</button>
+    </div>
+
+    <div class="topbar-brand-group">
+      <strong style="font-size:13.5px;">🏷️ عنوان النظام</strong>
+      <span style="color:#34d399;">● متاح: —</span>
+      <span style="color:#f87171;">● محجوز: —</span>
+      <span style="color:#fbbf24;">● صيانة: —</span>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:5px;">
+      <button type="button" class="user-pill">
+        <span class="user-avatar">م</span>
+        <span>الحساب</span>
+      </button>
+      <button type="button" class="btn gold-btn btn-sm">🔑 لوحة التحكم</button>
+      <button type="button" class="btn btn-ghost btn-sm">🔔 —</button>
+      <button type="button" class="btn btn-ghost btn-sm">📊 الداش بورد</button>
+      <button type="button" class="dp-compact-icon-btn" title="تبديل العرض">💻</button>
+      <select id="quickThemeSelect" class="btn btn-ghost btn-sm" aria-label="اختيار المظهر">
+        <option value="day" style="color:#000;">☀️ نهاري</option>
+        <option value="night" style="color:#000;">🌙 ليلي</option>
+        <option value="green" style="color:#000;">🌿 أخضر</option>
+        <option value="purple" style="color:#000;">💜 بنفسجي</option>
+        <option value="pink" style="color:#000;">🌸 وردي</option>
+        <option value="sea" style="color:#000;">🌊 بحري</option>
+        <option value="gold" style="color:#000;">👑 ذهبي</option>
+      </select>
+    </div>
+  </header>
+
+  <!-- Subbar -->
+  <nav class="subbar">
+    <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+      <span style="font-weight:700;">الأقسام:</span>
+      <button type="button" class="btn btn-ghost btn-sm">الكل</button>
+      <button type="button" class="btn btn-ghost btn-sm">قسم ١</button>
+      <button type="button" class="btn btn-ghost btn-sm">قسم ٢</button>
+      <button type="button" class="btn btn-ghost btn-sm">قسم ٣</button>
+      <button type="button" class="btn btn-ghost btn-sm">➕ قسم جديد</button>
+      <span>|</span>
+      <button type="button" class="btn btn-ghost btn-sm">كل الحالات</button>
+      <button type="button" class="btn btn-ghost btn-sm">متاح</button>
+      <button type="button" class="btn btn-ghost btn-sm">محجوز</button>
+      <button type="button" class="btn btn-ghost btn-sm">صيانة</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button type="button" class="badge b-avail" style="cursor:pointer;">🔐 حالة النسخة</button>
+      <span style="font-size:10.5px;font-weight:700;">✅ جاهز</span>
+      <button type="button" class="btn btn-ghost btn-sm">↩️ تراجع</button>
+      <button type="button" class="dp-compact-icon-btn" title="تبديل وضع العرض">💻</button>
+    </div>
+  </nav>
+
+  <!-- Main Container -->
+  <main class="container">
+    <!-- Global Search Card -->
+    <div class="global-smart-search-wrap">
+      <div class="global-smart-search-bar">
+        <div class="global-smart-search-input-row">
+          <input type="text" value="" placeholder="بحث..." autocomplete="off" dir="rtl" />
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span class="offline-sync-pill is-online">🟢 الحالة</span>
+          <button type="button" class="btn btn-sec btn-sm">مسح</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Notification Pills -->
+    <div class="banner">
+      <button type="button" class="pill">
+        <span class="c">—</span>
+        <span>لا توجد بيانات مسجلة بعد</span>
+      </button>
+      <button type="button" class="pill">
+        <span class="c">—</span>
+        <span>لا توجد بيانات مسجلة بعد</span>
+      </button>
+      <button type="button" class="pill">
+        <span class="c">—</span>
+        <span>لا توجد بيانات مسجلة بعد</span>
+      </button>
+    </div>
+
+    <!-- Quick Operations Bar -->
+    <div class="magic-ops-sticky">
+      <div class="magic-ops-bar">
+        <button type="button" class="magic-ops-trigger">
+          <span>➕</span>
+          <span>عملية جديدة</span>
+        </button>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-suc btn-sm">💾 حفظ</button>
+          <button type="button" class="btn btn-pri btn-sm">👁️ عرض</button>
+          <button type="button" class="btn btn-dan btn-sm">🗑️ حذف</button>
+          <button type="button" class="btn btn-sec btn-sm">✖️ إلغاء</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Shortcuts Ribbon -->
+    <section class="quick-shortcuts-bar">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <strong style="font-size:12px;color:var(--primary);">⚡ اختصارات سريعة:</strong>
+      </div>
+      <div class="quick-shortcuts-btns">
+        <div class="qs-row-3">
+          <button type="button" class="btn btn-pri btn-sm">➕ حجز جديد</button>
+          <button type="button" class="btn btn-suc btn-sm">📋 استبيان</button>
+          <button type="button" class="btn btn-soft btn-sm">➕ فاتورة</button>
+        </div>
+        <div class="qs-row-4">
+          <button type="button" class="btn btn-soft btn-sm">➕ عميل</button>
+          <button type="button" class="btn btn-soft btn-sm">➕ وحدة</button>
+          <button type="button" class="btn btn-soft btn-sm">🔍 بحث سريع</button>
+          <button type="button" class="btn btn-soft btn-sm">🖨️ طباعة</button>
+        </div>
+        <div class="qs-row-wa">
+          <button type="button" class="btn btn-suc btn-sm">💬 مراسلة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Top Navigation Tabs & Search Filter -->
+    <div class="filters">
+      <div id="buildingTabs" class="top-tabs-bar">
+        <button type="button" class="tab-btn active">الكل</button>
+        <button type="button" class="tab-btn">تبويب ١</button>
+        <button type="button" class="tab-btn">تبويب ٢</button>
+        <button type="button" class="tab-btn">تبويب ٣</button>
+        <button type="button" class="tab-btn">🟢 متاح</button>
+        <button type="button" class="tab-btn">🔴 محجوز</button>
+        <button type="button" class="tab-btn">🟡 صيانة</button>
+      </div>
+      <input type="text" class="input-sm" style="max-width:260px;" value="" placeholder="بحث في السجلات..." />
+    </div>
+
+    <!-- Action Toolbar -->
+    <div class="toolbar">
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-pri btn-sm">👁️ عرض الكل</button>
+        <button type="button" class="btn btn-suc btn-sm">💾 حفظ التغييرات</button>
+        <button type="button" class="btn btn-soft btn-sm">➕ إضافة سجل</button>
+        <button type="button" class="btn btn-soft btn-sm">🛠️ الصيانة</button>
+        <button type="button" class="btn btn-soft btn-sm">📦 الجرد</button>
+        <button type="button" class="btn btn-soft btn-sm">💰 الماليات</button>
+        <button type="button" class="btn btn-soft btn-sm">📊 التقارير</button>
+        <button type="button" class="btn btn-dan btn-sm">🗑️ حذف المحدد</button>
+        <button type="button" class="btn btn-sec btn-sm">✖️ إلغاء</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;">
+        <button type="button" class="btn btn-soft btn-sm">👤 حسابي</button>
+        <button type="button" class="dp-compact-icon-btn" title="وضع العرض">💻</button>
+        <button type="button" class="btn btn-soft btn-sm">⚙️ الإعدادات</button>
+      </div>
+    </div>
+
+    <!-- Stats Summary Cards -->
+    <div class="stats">
+      <div class="stat"><span class="stat-l">الإجمالي</span><span class="stat-v">—</span></div>
+      <div class="stat"><span class="stat-l">متاح</span><span class="stat-v">—</span></div>
+      <div class="stat"><span class="stat-l">نسبة الإشغال</span><span class="stat-v">—</span></div>
+      <div class="stat"><span class="stat-l">الإيرادات</span><span class="stat-v">—</span></div>
+      <div class="stat"><span class="stat-l">المصروفات</span><span class="stat-v">—</span></div>
+      <div class="stat"><span class="stat-l">الصافي</span><span class="stat-v">—</span></div>
+    </div>
+
+    <!-- Empty Form Card Template -->
+    <section class="card" style="margin-bottom:10px;">
+      <div class="card-header">
+        <h3>نموذج إدخال</h3>
+        <div class="dash8-tabs">
+          <button type="button" class="dash8-tab-btn active">البيانات الأساسية</button>
+          <button type="button" class="dash8-tab-btn">بيانات إضافية</button>
+        </div>
+      </div>
+      <div class="form-g">
+        <div class="f-field">
+          <label class="f-label">الحقل الأول</label>
+          <input type="text" class="f-ctrl" value="" placeholder="" />
+        </div>
+        <div class="f-field">
+          <label class="f-label">الحقل الثاني</label>
+          <input type="text" class="f-ctrl" value="" placeholder="" />
+        </div>
+        <div class="f-field">
+          <label class="f-label">التصنيف</label>
+          <select class="f-ctrl">
+            <option value=""></option>
+          </select>
+        </div>
+        <div class="f-field">
+          <label class="f-label">ملاحظات</label>
+          <input type="text" class="f-ctrl" value="" placeholder="" />
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+        <button type="button" class="btn btn-sec btn-sm">إلغاء</button>
+        <button type="button" class="btn btn-dan btn-sm">حذف</button>
+        <button type="button" class="btn btn-pri btn-sm">عرض</button>
+        <button type="button" class="btn btn-suc btn-sm">حفظ</button>
+      </div>
+    </section>
+
+    <!-- Vertical Stacked Dashboard Cards (بطاقة فوق بطاقة) -->
+    <section class="dash-section" style="margin-bottom:10px;">
+      <div class="dash-header">
+        <h3>لوحة المؤشرات</h3>
+        <div class="dash8-tabs">
+          <button type="button" class="dash8-tab active">عام</button>
+          <button type="button" class="dash8-tab">مالي</button>
+          <button type="button" class="dash8-tab">تشغيلي</button>
+        </div>
+      </div>
+      <div class="dash8-grid">
+        <article class="dash8-card">
+          <div class="dash8-head">
+            <span class="dash8-title">البطاقة الأولى</span>
+            <button type="button" class="btn btn-pri btn-sm">عرض</button>
+          </div>
+          <div class="empty-card-state">لا توجد بيانات مسجلة بعد</div>
+        </article>
+
+        <article class="dash8-card">
+          <div class="dash8-head">
+            <span class="dash8-title">البطاقة الثانية</span>
+            <button type="button" class="btn btn-pri btn-sm">عرض</button>
+          </div>
+          <div class="empty-card-state">لا توجد بيانات مسجلة بعد</div>
+        </article>
+
+        <article class="dash8-card">
+          <div class="dash8-head">
+            <span class="dash8-title">البطاقة الثالثة</span>
+            <button type="button" class="btn btn-pri btn-sm">عرض</button>
+          </div>
+          <div class="empty-card-state">لا توجد بيانات مسجلة بعد</div>
+        </article>
+
+        <article class="dash8-card">
+          <div class="dash8-head">
+            <span class="dash8-title">البطاقة الرابعة</span>
+            <button type="button" class="btn btn-pri btn-sm">عرض</button>
+          </div>
+          <div class="empty-card-state">لا توجد بيانات مسجلة بعد</div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Vertical Cards List (بطاقة فوق بطاقة) -->
+    <section class="apts-grid">
+      <article class="apt-c">
+        <div class="card-header">
+          <h4>بطاقة سجل ١</h4>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-pri btn-sm">عرض</button>
+            <button type="button" class="btn btn-suc btn-sm">حفظ</button>
+            <button type="button" class="btn btn-dan btn-sm">حذف</button>
+            <button type="button" class="btn btn-sec btn-sm">إلغاء</button>
+          </div>
+        </div>
+        <div class="empty-card-state">لا توجد بيانات مسجلة بعد</div>
+      </article>
+
+      <article class="apt-c">
+        <div class="card-header">
+          <h4>بطاقة سجل ٢</h4>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-pri btn-sm">عرض</button>
+            <button type="button" class="btn btn-suc btn-sm">حفظ</button>
+            <button type="button" class="btn btn-dan btn-sm">حذف</button>
+            <button type="button" class="btn btn-sec btn-sm">إلغاء</button>
+          </div>
+        </div>
+        <div class="empty-card-state">لا توجد بيانات مسجلة بعد</div>
+      </article>
+
+      <article class="apt-c">
+        <div class="card-header">
+          <h4>الجدول العام</h4>
+          <button type="button" class="btn btn-pri btn-sm">عرض</button>
+        </div>
+        <div class="empty-card-state">لا توجد بيانات مسجلة بعد</div>
+      </article>
+    </section>
+  </main>
+
+  <!-- Sidebar Drawer -->
+  <div class="drawer-bd" id="sidebarBackdrop"></div>
+  <aside class="drawer" id="sidebarDrawer" aria-label="القائمة الجانبية">
+    <div class="modal-h">
+      <strong class="sb-header-title">📋 القائمة الجانبية</strong>
+      <div style="display:flex;gap:4px;align-items:center;">
+        <button type="button" id="sbCompactToggleBtn" class="btn btn-soft btn-sm">⇄ أيقونة فقط</button>
+        <button type="button" class="btn btn-sec btn-sm" data-sidebar-close="true">✕</button>
+      </div>
+    </div>
+
+    <div style="padding:6px;overflow-y:auto;flex-grow:1;">
+      <!-- 1. الرئيسية -->
+      <div class="sb-group open">
+        <button type="button" class="sb-group-btn active" data-sb-toggle="true">
+          <span>🏠 <span class="sb-lbl">1. الرئيسية</span></span>
+          <span class="sb-chevron">▾</span>
+        </button>
+        <div class="sb-group-tabs">
+          <button type="button" class="sb-subtab-btn">الداش بورد</button>
+          <button type="button" class="sb-subtab-btn">المساحة السحابية</button>
+          <button type="button" class="sb-subtab-btn">التنبيهات</button>
+          <button type="button" class="sb-subtab-btn">الإشعارات</button>
+        </div>
+      </div>
+
+      <!-- 2. قائمة إضافات ➕ -->
+      <div class="sb-group sb-add-group open">
+        <button type="button" class="sb-group-btn" data-sb-toggle="true">
+          <span>➕ <span class="sb-lbl">قائمة إضافات ➕</span></span>
+          <span class="sb-chevron">▾</span>
+        </button>
+        <div class="sb-group-tabs" style="padding:2px;">
+          <div class="sb-add-grid">
+            <button type="button" class="sb-add-direct-btn">👤 <span>عميل جديد</span></button>
+            <button type="button" class="sb-add-direct-btn">🏢 <span>مبنى جديد</span></button>
+            <button type="button" class="sb-add-direct-btn">🏠 <span>شقة جديدة</span></button>
+            <button type="button" class="sb-add-direct-btn">💸 <span>مصروفات</span></button>
+            <button type="button" class="sb-add-direct-btn">🛒 <span>مشتريات</span></button>
+            <button type="button" class="sb-add-direct-btn">🏪 <span>موردين</span></button>
+            <button type="button" class="sb-add-direct-btn">👔 <span>موظف</span></button>
+            <button type="button" class="sb-add-direct-btn">🎡 <span>نشاطات</span></button>
+            <button type="button" class="sb-add-direct-btn">🧾 <span>فاتورة</span></button>
+            <button type="button" class="sb-add-direct-btn">🛠️ <span>طلب فني</span></button>
+            <button type="button" class="sb-add-direct-btn">📦 <span>صنف للجرد</span></button>
+            <button type="button" class="sb-add-direct-btn">⚠️ <span>صنف تالف</span></button>
+            <button type="button" class="sb-add-direct-btn">📅 <span>حجز جديد</span></button>
+            <button type="button" class="sb-add-direct-btn">🗂️ <span>قسم جديد</span></button>
+            <button type="button" id="sbAddOtherBtn" class="sb-add-direct-btn">➕ <span>أخرى ▾</span></button>
+          </div>
+          <div id="sbAddOtherSubmenu" class="sb-add-other-sub">
+            <button type="button" class="sb-subtab-btn">😠 شكوى</button>
+            <button type="button" class="sb-subtab-btn">🎁 عرض / خصم</button>
+            <button type="button" class="sb-subtab-btn">⛵ رحلة</button>
+            <button type="button" class="sb-subtab-btn">📋 استبيان</button>
+            <button type="button" class="sb-subtab-btn">🔑 استلام</button>
+            <button type="button" class="sb-subtab-btn">📊 تقرير</button>
+            <button type="button" class="sb-subtab-btn">💬 مراسلة</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. المالية -->
+      <div class="sb-group">
+        <button type="button" class="sb-group-btn" data-sb-toggle="true">
+          <span>💰 <span class="sb-lbl">3. المالية</span></span>
+          <span class="sb-chevron">▾</span>
+        </button>
+        <div class="sb-group-tabs">
+          <button type="button" class="sb-subtab-btn">الملخص المالي</button>
+          <button type="button" class="sb-subtab-btn">الإيرادات</button>
+          <button type="button" class="sb-subtab-btn">المشتريات</button>
+          <button type="button" class="sb-subtab-btn">التالف</button>
+          <button type="button" class="sb-subtab-btn">الفواتير</button>
+          <button type="button" class="sb-subtab-btn">المدفوعات</button>
+          <button type="button" class="sb-subtab-btn">المصروفات</button>
+          <button type="button" class="sb-subtab-btn">الأرباح</button>
+          <button type="button" class="sb-subtab-btn">الديون</button>
+          <button type="button" class="sb-subtab-btn">الأسعار</button>
+          <button type="button" class="sb-subtab-btn">التقارير المالية</button>
+          <button type="button" class="sb-subtab-btn">الضرائب</button>
+          <button type="button" class="sb-subtab-btn">الخزينة</button>
+          <button type="button" class="sb-subtab-btn">الخصومات</button>
+        </div>
+      </div>
+
+      <!-- 4. الوحدات والمباني -->
+      <div class="sb-group">
+        <button type="button" class="sb-group-btn" data-sb-toggle="true">
+          <span>🏢 <span class="sb-lbl">4. الوحدات والمباني</span></span>
+          <span class="sb-chevron">▾</span>
+        </button>
+        <div class="sb-group-tabs">
+          <button type="button" class="sb-subtab-btn">كل الوحدات</button>
+          <button type="button" class="sb-subtab-btn">المتاحة</button>
+          <button type="button" class="sb-subtab-btn">المحجوزة</button>
+          <button type="button" class="sb-subtab-btn">تحت الصيانة</button>
+          <button type="button" class="sb-subtab-btn">المباني</button>
+          <button type="button" class="sb-subtab-btn">الغرف</button>
+          <button type="button" class="sb-subtab-btn">المرافق</button>
+          <button type="button" class="sb-subtab-btn">الصور والفيديوهات</button>
+          <button type="button" class="sb-subtab-btn">العروض والباقات</button>
+          <button type="button" class="sb-subtab-btn">الجرد</button>
+        </div>
+      </div>
+
+      <!-- 5. العملاء والحجوزات -->
+      <div class="sb-group">
+        <button type="button" class="sb-group-btn" data-sb-toggle="true">
+          <span>👥 <span class="sb-lbl">5. العملاء والحجوزات</span></span>
+          <span class="sb-chevron">▾</span>
+        </button>
+        <div class="sb-group-tabs">
+          <button type="button" class="sb-subtab-btn">كل العملاء</button>
+          <button type="button" class="sb-subtab-btn">عملاء نشطين</button>
+          <button type="button" class="sb-subtab-btn">عملاء منتهي</button>
+          <button type="button" class="sb-subtab-btn">الحجوزات</button>
+          <button type="button" class="sb-subtab-btn">الاستبيانات</button>
+          <button type="button" class="sb-subtab-btn">التقييمات</button>
+          <button type="button" class="sb-subtab-btn">الرسائل</button>
+          <button type="button" class="sb-subtab-btn">الشكاوى</button>
+          <button type="button" class="sb-subtab-btn">قائمة الانتظار</button>
+          <button type="button" class="sb-subtab-btn">الرحلات</button>
+          <button type="button" class="sb-subtab-btn">النشاطات الخاصة</button>
+          <button type="button" class="sb-subtab-btn">الموردين</button>
+        </div>
+      </div>
+
+      <!-- 6. الصيانة والتقارير -->
+      <div class="sb-group">
+        <button type="button" class="sb-group-btn" data-sb-toggle="true">
+          <span>🔧 <span class="sb-lbl">6. الصيانة والتقارير</span></span>
+          <span class="sb-chevron">▾</span>
+        </button>
+        <div class="sb-group-tabs">
+          <button type="button" class="sb-subtab-btn">سجل الصيانة</button>
+          <button type="button" class="sb-subtab-btn">قيد التنفيذ</button>
+          <button type="button" class="sb-subtab-btn">تمت</button>
+          <button type="button" class="sb-subtab-btn">تقارير الصيانة</button>
+          <button type="button" class="sb-subtab-btn">تقارير الحجوزات</button>
+          <button type="button" class="sb-subtab-btn">تقارير العملاء</button>
+          <button type="button" class="sb-subtab-btn">تقارير المالية</button>
+          <button type="button" class="sb-subtab-btn">التصدير</button>
+          <button type="button" class="sb-subtab-btn">استلام وتجهيز</button>
+        </div>
+      </div>
+
+      <!-- 7. الإدارة والإعدادات -->
+      <div class="sb-group">
+        <button type="button" class="sb-group-btn" data-sb-toggle="true">
+          <span>⚙️ <span class="sb-lbl">7. الإدارة والإعدادات</span></span>
+          <span class="sb-chevron">▾</span>
+        </button>
+        <div class="sb-group-tabs">
+          <button type="button" class="sb-subtab-btn">الموظفين</button>
+          <button type="button" class="sb-subtab-btn">الصلاحيات</button>
+          <button type="button" class="sb-subtab-btn">الإعدادات</button>
+          <button type="button" class="sb-subtab-btn">النسخ الاحتياطي</button>
+          <button type="button" class="sb-subtab-btn">مراقبة المساحة</button>
+          <button type="button" class="sb-subtab-btn">سجل النشاطات</button>
+          <button type="button" class="sb-subtab-btn">إعدادات المشروع</button>
+          <button type="button" class="sb-subtab-btn">حسابي</button>
+        </div>
+      </div>
+
+      <!-- 8. النشاطات الخاصة -->
+      <div class="sb-group">
+        <button type="button" class="sb-group-btn" data-sb-toggle="true">
+          <span>🎁 <span class="sb-lbl">8. النشاطات الخاصة</span></span>
+          <span class="sb-chevron">▾</span>
+        </button>
+        <div class="sb-group-tabs">
+          <button type="button" class="sb-subtab-btn">🏠 الرئيسية</button>
+          <button type="button" class="sb-subtab-btn">🍽️ أكل ومشروبات</button>
+          <button type="button" class="sb-subtab-btn">🛥️ رحلات وترفيه</button>
+          <button type="button" class="sb-subtab-btn">🚕 مواصلات</button>
+          <button type="button" class="sb-subtab-btn">🧹 خدمات</button>
+          <button type="button" class="sb-subtab-btn">🎁 باكدجات</button>
+          <button type="button" class="sb-subtab-btn">📊 الطلبات</button>
+          <button type="button" class="sb-subtab-btn">🏪 الموردين</button>
+          <button type="button" class="sb-subtab-btn">⚙️ الإعدادات</button>
+        </div>
+      </div>
+
+      <div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border);">
+        <button type="button" class="btn btn-soft btn-sm" style="width:100%;">💻 <span class="sb-lbl">تبديل عرض الشاشة</span></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Empty Modal Shell Template -->
+  <div class="modal-bd" id="templateModalShell" aria-hidden="true">
+    <div class="modal-w">
+      <div class="modal-h">
+        <strong>نافذة فارغة</strong>
+        <button type="button" class="btn btn-sec btn-sm">✕</button>
+      </div>
+      <div class="hub-tabs-wrap">
+        <button type="button" class="hub-tab-btn active">تبويب ١</button>
+        <button type="button" class="hub-tab-btn">تبويب ٢</button>
+        <button type="button" class="hub-tab-btn">تبويب ٣</button>
+      </div>
+      <div class="modal-b">
+        <div class="empty-card-state">لا توجد بيانات مسجلة بعد</div>
+      </div>
+      <div class="modal-f">
+        <button type="button" class="btn btn-sec btn-sm">إلغاء</button>
+        <button type="button" class="btn btn-dan btn-sm">حذف</button>
+        <button type="button" class="btn btn-pri btn-sm">عرض</button>
+        <button type="button" class="btn btn-suc btn-sm">حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer (Single Line <= 46px) -->
+  <footer class="fixed-footer copyright copyright-bar" dir="rtl">
+    قالب التصميم العام — جاهز للربط
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var toastTimer = null;
+
+      function showEmptyTemplateNotice() {
+        var box = document.getElementById('appToastContainer');
+        if (!box) return;
+        box.innerHTML = '';
+        var toast = document.createElement('div');
+        toast.className = 'app-toast';
+        toast.textContent = 'قالب فاضي - اربط الزر بالوظيفة الجديدة';
+        box.appendChild(toast);
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          if (box) box.innerHTML = '';
+        }, 2500);
+      }
+
+      function toggleSidebar(forceOpen) {
+        var drawer = document.getElementById('sidebarDrawer');
+        var backdrop = document.getElementById('sidebarBackdrop');
+        if (!drawer || !backdrop) return;
+        var nextState = typeof forceOpen === 'boolean' ? forceOpen : !drawer.classList.contains('open');
+        drawer.classList.toggle('open', nextState);
+        backdrop.classList.toggle('active', nextState);
+      }
+
+      document.addEventListener('click', function (e) {
+        var target = e.target;
+
+        if (target && target.id === 'sidebarBackdrop') {
+          toggleSidebar(false);
+          return;
+        }
+
+        var btn = target.closest('button');
+        if (!btn) return;
+
+        if (btn.hasAttribute('data-sidebar-toggle')) {
+          toggleSidebar(true);
+        } else if (btn.hasAttribute('data-sidebar-close')) {
+          toggleSidebar(false);
+        } else if (btn.id === 'sbCompactToggleBtn') {
+          var drawer = document.getElementById('sidebarDrawer');
+          if (drawer) drawer.classList.toggle('compact-icons');
+        } else if (btn.hasAttribute('data-sb-toggle')) {
+          var group = btn.closest('.sb-group');
+          if (group) group.classList.toggle('open');
+        } else if (btn.id === 'sbAddOtherBtn') {
+          var sub = document.getElementById('sbAddOtherSubmenu');
+          if (sub) sub.classList.toggle('is-open');
+        }
+
+        showEmptyTemplateNotice();
+      });
+
+      var themeSelect = document.getElementById('quickThemeSelect');
+      if (themeSelect) {
+        themeSelect.addEventListener('change', function () {
+          document.documentElement.setAttribute('data-theme', this.value || 'day');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
