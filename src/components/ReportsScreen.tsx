@@ -41,6 +41,7 @@ import {
   restoreRecord,
 } from '../core/database';
 import { useForceCloseModals } from '../core/modalManager';
+import { buildWhatsAppLinks, openWhatsApp } from '../core/whatsappLauncher';
 import {
   buildReportExportBaseName,
   exportPreviewToExcel,
@@ -141,9 +142,9 @@ function uid(prefix: string): string {
 }
 
 function buildWhatsappHref(phone: string, text: string): string {
-  const digits = (phone || '').replace(/[^\d]/g, '');
-  if (!digits) return `https://wa.me/?text=${encodeURIComponent(text)}`;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  const links = buildWhatsAppLinks(phone, text);
+  if (links) return links.deepLink;
+  return `https://web.whatsapp.com/send?text=${encodeURIComponent(text)}`;
 }
 
 // --- Bilingual UI Dictionary (Translates Headings & Fixed Labels Only, Never Raw Data) ---
@@ -1717,8 +1718,10 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     {phone ? (
                       <a
                         href={buildWhatsappHref(phone, waMsg)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openWhatsApp(phone, waMsg, { onNotify });
+                        }}
                         className="inline-flex items-center gap-1 h-7 px-2.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
@@ -1842,9 +1845,10 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     <FileDown className="w-3.5 h-3.5" />
                     <span>تصدير</span>
                   </button>
-                  <a
-                    href={buildWhatsappHref(
-                      (() => {
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetPhone = (() => {
                         if (rep.reportKind === 'case_report') {
                           const c = childrenList.find((k) => k.id === rep.entityId);
                           return c?.guardianWhatsapp || c?.guardianPhone || '';
@@ -1862,16 +1866,14 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                           return t?.phone || '';
                         }
                         return settings.whatsapp || settings.phone || '';
-                      })(),
-                      buildQuickWhatsappTextForSaved(rep)
-                    )}
-                    target="_blank"
-                    rel="noreferrer"
+                      })();
+                      openWhatsApp(targetPhone, buildQuickWhatsappTextForSaved(rep), { onNotify });
+                    }}
                     className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     <span>إرسال واتساب</span>
-                  </a>
+                  </button>
                   {!rep.archived ? (
                     <button
                       type="button"

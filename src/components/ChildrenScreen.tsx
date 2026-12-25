@@ -53,6 +53,7 @@ import {
 } from '../core/database';
 import { useForceCloseModals } from '../core/modalManager';
 import { formatMonthsAsYearsAndMonths } from '../core/blafEngine';
+import { buildWhatsAppLinks, openWhatsApp } from '../core/whatsappLauncher';
 import {
   getChildFinancialSummary,
   getChildPrepaidPackageStatus,
@@ -157,10 +158,9 @@ function getSpecialtyColor(specialty: string): string {
 }
 
 function sanitizeWhatsappUrl(phone: string, text?: string): string {
-  const digits = phone.replace(/[^\d]/g, '');
-  if (!digits) return '#';
-  const msg = text ? `?text=${encodeURIComponent(text)}` : '';
-  return `https://wa.me/${digits}${msg}`;
+  const links = buildWhatsAppLinks(phone, text || '');
+  if (!links) return '#';
+  return links.deepLink;
 }
 
 export const ChildrenScreen: React.FC<ChildrenScreenProps> = ({
@@ -1419,8 +1419,14 @@ export const ChildrenScreen: React.FC<ChildrenScreenProps> = ({
                         linkedDoctor.whatsapp || linkedDoctor.phone,
                         `تحية طيبة د/ ${linkedDoctor.fullName}\nتقرير متابعة الحالة المحولة:\nالطفل: ${selectedChild.fullName} (${selectedChild.code})\nالحالة: ${selectedChild.status}\nالخطط النشطة: ${childPlans.length} · الجلسات المسجلة: ${childSessions.length}\n${settings?.centerName || ''}`
                       )}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openWhatsApp(
+                          linkedDoctor.whatsapp || linkedDoctor.phone,
+                          `تحية طيبة د/ ${linkedDoctor.fullName}\nتقرير متابعة الحالة المحولة:\nالطفل: ${selectedChild.fullName} (${selectedChild.code})\nالحالة: ${selectedChild.status}\nالخطط النشطة: ${childPlans.length} · الجلسات المسجلة: ${childSessions.length}\n${settings?.centerName || ''}`,
+                          { onNotify }
+                        );
+                      }}
                       className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-700"
                     >
                       <Stethoscope className="w-3.5 h-3.5" />
@@ -1493,8 +1499,16 @@ export const ChildrenScreen: React.FC<ChildrenScreenProps> = ({
                           selectedChild
                         )}\nكود الدخول: ${selectedChild.parentAccessCode}`
                       )}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openWhatsApp(
+                          selectedChild.guardianWhatsapp,
+                          `رابط متابعة ملف الطفل ${selectedChild.fullName} (${selectedChild.code}): ${getParentFollowupUrl(
+                            selectedChild
+                          )}\nكود الدخول: ${selectedChild.parentAccessCode}`,
+                          { onNotify }
+                        );
+                      }}
                       className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-700"
                     >
                       <MessageCircle className="w-3 h-3" />
@@ -2659,8 +2673,14 @@ export const ChildrenScreen: React.FC<ChildrenScreenProps> = ({
                         selectedChild.guardianWhatsapp || selectedChild.guardianPhone,
                         `كشف حساب الطفل: ${selectedChild.fullName} (${selectedChild.code})\nإجمالي المدفوع: ${childFinanceSummary.totalPaid ?? 0} ${currencyLabel}\nالمتبقي: ${childFinanceSummary.remainingBalance ?? 0} ${currencyLabel}`
                       )}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openWhatsApp(
+                          selectedChild.guardianWhatsapp || selectedChild.guardianPhone,
+                          `كشف حساب الطفل: ${selectedChild.fullName} (${selectedChild.code})\nإجمالي المدفوع: ${childFinanceSummary.totalPaid ?? 0} ${currencyLabel}\nالمتبقي: ${childFinanceSummary.remainingBalance ?? 0} ${currencyLabel}`,
+                          { onNotify }
+                        );
+                      }}
                       className="inline-flex items-center gap-1 h-8 px-3 rounded border border-slate-200 bg-slate-50 text-xs text-slate-700"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
@@ -3431,8 +3451,14 @@ export const ChildrenScreen: React.FC<ChildrenScreenProps> = ({
                             child.guardianWhatsapp || child.guardianPhone,
                             `السلام عليكم ولي أمر الطفل ${child.fullName} (${child.code})، نود متابعة الحالة معكم.`
                           )}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            openWhatsApp(
+                              child.guardianWhatsapp || child.guardianPhone,
+                              `السلام عليكم ولي أمر الطفل ${child.fullName} (${child.code})، نود متابعة الحالة معكم.`,
+                              { onNotify }
+                            );
+                          }}
                           className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-700"
                         >
                           <MessageCircle className="w-3 h-3" />

@@ -36,7 +36,7 @@ import {
   restoreRecord,
 } from '../core/database';
 import { useForceCloseModals } from '../core/modalManager';
-import { buildWhatsappChatUrl, isRealWhatsappPhone } from '../core/notificationsEngine';
+import { buildWhatsappChatUrl, isRealWhatsappPhone, openWhatsApp } from '../core/notificationsEngine';
 import {
   formatTimeArabic,
   getArabicDayLabel,
@@ -1042,8 +1042,10 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                         {isRealWhatsappPhone(item.guardianWhatsapp) ? (
                           <a
                             href={buildWhatsappChatUrl(item.guardianWhatsapp, waText)}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              openWhatsApp(item.guardianWhatsapp, waText, { onNotify });
+                            }}
                             className="inline-flex items-center gap-1 h-7 px-2.5 rounded bg-emerald-600 text-white"
                           >
                             <MessageCircle className="w-3 h-3" />
@@ -1554,8 +1556,14 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                           spec.whatsapp || spec.phone,
                           `مرحباً أ/ ${spec.fullName}، بخصوص جدول الجلسات.`
                         )}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openWhatsApp(
+                            spec.whatsapp || spec.phone,
+                            `مرحباً أ/ ${spec.fullName}، بخصوص جدول الجلسات.`,
+                            { onNotify }
+                          );
+                        }}
                         className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-700"
                       >
                         <MessageCircle className="w-3 h-3" />

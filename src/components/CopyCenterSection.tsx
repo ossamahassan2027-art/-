@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   Activity,
   AlertTriangle,
@@ -13,10 +14,14 @@ import {
   Monitor,
   PauseCircle,
   PlayCircle,
+  Printer,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
+  Send,
+  Share2,
   Shield,
   Smartphone,
   Trash2,
@@ -37,8 +42,10 @@ import {
   buildCopyWhatsappUrls,
   COPY_PERMISSION_LABELS,
   COPY_TYPE_LABELS,
+  type CopyWaTemplatesMap,
   copyTextToClipboard,
   createCopyRecord,
+  DEFAULT_COPY_WA_TEMPLATES,
   deleteCopyFromLog,
   filterBackupForCopy,
   GENERATABLE_COPY_TYPES,
@@ -51,15 +58,23 @@ import {
   isMobileDevice,
   loadCopiesLog,
   loadCopyActivityLog,
+  loadCopyWaTemplates,
   loadUserLoginConfig,
   markCopyWhatsappSent,
   normalizeEgyptPhone,
+  saveCopyWaTemplates,
   saveUserLoginConfig,
   setDeveloperPin,
   updateCopyRecord,
   validateCopyUpdateFile,
   verifyDeveloperPin,
 } from '../core/copyCenterEngine';
+import {
+  getSavedWhatsAppDeviceMode,
+  openWhatsApp,
+  shareOrCopy,
+  type WhatsAppDeviceMode,
+} from '../core/whatsappLauncher';
 import { createFullBackupPayload, getTableRecords } from '../core/database';
 import { useForceCloseModals } from '../core/modalManager';
 import {
@@ -157,6 +172,23 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
   const [whatsappTarget, setWhatsappTarget] = useState<GeneratedCopyRecord | null>(null);
   const [waPhoneDraft, setWaPhoneDraft] = useState('');
   const [waError, setWaError] = useState('');
+  const [lastDevicePref, setLastDevicePref] = useState<WhatsAppDeviceMode | null>(() =>
+    getSavedWhatsAppDeviceMode()
+  );
+
+  // Editable WhatsApp Templates State
+  const [waTemplates, setWaTemplates] = useState<CopyWaTemplatesMap>(() => loadCopyWaTemplates());
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+
+  // QR Code State
+  const [qrModalTarget, setQrModalTarget] = useState<GeneratedCopyRecord | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [inlineQrUrl, setInlineQrUrl] = useState<string>('');
+
+  // Bulk Send State
+  const [selectedCopyIds, setSelectedCopyIds] = useState<string[]>([]);
+  const [bulkQueue, setBulkQueue] = useState<GeneratedCopyRecord[] | null>(null);
+  const [bulkIndex, setBulkIndex] = useState(0);
 
   // Smart Sync State
   const syncInputRef = useRef<HTMLInputElement | null>(null);
@@ -172,6 +204,44 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
 
   const isCurrentDeviceMobile = useMemo(() => isMobileDevice(), []);
 
+  useEffect(() => {
+    if (!lastGeneratedCopy) {
+      setInlineQrUrl('');
+      return;
+    }
+    const url = lastGeneratedCopy.shareUrl || buildCopyShareUrl(lastGeneratedCopy);
+    let active = true;
+    QRCode.toDataURL(url, { width: 180, margin: 1 })
+      .then((d) => {
+        if (active) setInlineQrUrl(d);
+      })
+      .catch(() => {
+        if (active) setInlineQrUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [lastGeneratedCopy]);
+
+  useEffect(() => {
+    if (!qrModalTarget) {
+      setQrDataUrl('');
+      return;
+    }
+    const url = qrModalTarget.shareUrl || buildCopyShareUrl(qrModalTarget);
+    let active = true;
+    QRCode.toDataURL(url, { width: 280, margin: 2 })
+      .then((d) => {
+        if (active) setQrDataUrl(d);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [qrModalTarget]);
+
   useForceCloseModals(() => {
     setExtendTarget(null);
     setUnbindTarget(null);
@@ -181,6 +251,8 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
     setUpdateFileTarget(null);
     setDeleteTarget(null);
     setWhatsappTarget(null);
+    setQrModalTarget(null);
+    setBulkQueue(null);
     setChangingPinOpen(false);
   });
 
@@ -395,8 +467,6 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
       }));
     }
 
-    const url = target === 'mobile' ? result.mobileUrl : result.desktopUrl;
-
     // Record WhatsApp send in log immediately
     const updated = markCopyWhatsappSent(whatsappTarget.copyId, target);
     setCopiesLog(loadCopiesLog());
@@ -407,24 +477,128 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
       }
     }
 
-    // Open WhatsApp using a safe anchor click (no window.alert / safer for mobile)
-    try {
-      const a = document.createElement('a');
-      a.href = url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        if (a.parentNode) a.parentNode.removeChild(a);
-      }, 1000);
-      onNotify(
-        `تم فتح واتساب (${target === 'mobile' ? 'موبايل' : 'كمبيوتر'}) على الرقم ${result.normalizedPhone} — اضغط إرسال فقط.`
-      );
-    } catch {
-      setWaError('تعذر فتح واتساب تلقائياً من المتصفح. يمكنك استخدام الرابط الظاهر بالأسفل.');
+    setLastDevicePref(target);
+
+    // Call ONE shared openWhatsApp immediately inside the click handler (no setTimeout!)
+    const launchRes = openWhatsApp(result.normalizedPhone, result.message, {
+      mode: target,
+      rememberChoice: true,
+      onNotify,
+    });
+    if (!launchRes.ok && launchRes.error) {
+      setWaError(launchRes.error);
     }
+  };
+
+  const handleTestSendToMyNumber = (copy: GeneratedCopyRecord, modeOverride?: WhatsAppDeviceMode) => {
+    const myPhone = (settings.whatsapp || settings.phone || '').trim();
+    const check = normalizeEgyptPhone(myPhone);
+    if (!check.valid) {
+      const msg = 'يرجى تسجيل رقم واتساب المركز في تبويب "هوية المشروع" بالإعدادات أولاً لتجربة الإرسال لرقمك.';
+      setWaError(msg);
+      onNotify(msg);
+      return;
+    }
+    const waInfo = buildCopyWhatsappUrls(
+      copy,
+      settings.centerName || 'مركز التأهيل المتكامل',
+      myPhone,
+      check.normalized
+    );
+    openWhatsApp(check.normalized, waInfo.message, {
+      mode: modeOverride ?? lastDevicePref ?? (isCurrentDeviceMobile ? 'mobile' : 'desktop'),
+      onNotify,
+    });
+  };
+
+  const handleNativeShareCopy = async (copy: GeneratedCopyRecord) => {
+    const link = getCopyLink(copy);
+    const waInfo = buildCopyWhatsappUrls(
+      copy,
+      settings.centerName || 'مركز التأهيل المتكامل',
+      settings.whatsapp || settings.phone || ''
+    );
+    const res = await shareOrCopy({
+      title: `${COPY_TYPE_LABELS[copy.copyType]} — ${copy.recipientName}`,
+      text: waInfo.message,
+      url: link,
+    });
+    if (res.method === 'share') {
+      onNotify('تمت مشاركة رابط النسخة بنجاح.');
+    } else if (res.method === 'copy') {
+      onNotify('تم نسخ رابط النسخة (جهازك لا يدعم المشاركة المباشرة).');
+    } else if (res.method === 'failed') {
+      onNotify('تعذرت المشاركة التلقائية، يمكنك نسخ الرابط يدوياً.');
+    }
+  };
+
+  const handleSaveTemplates = (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = saveCopyWaTemplates(waTemplates);
+    onNotify(ok ? 'تم حفظ قوالب رسائل واتساب بنجاح.' : 'تعذر حفظ القوالب على الجهاز.');
+  };
+
+  const handleDownloadQr = (copy: GeneratedCopyRecord, dataUrl: string) => {
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `qr-${copy.copyNumber}.png`;
+    document.body.appendChild(a);
+    a.click();
+    if (a.parentNode) a.parentNode.removeChild(a);
+    onNotify(`تم تحميل رمز QR للنسخة ${copy.copyNumber}.`);
+  };
+
+  const handlePrintQr = (copy: GeneratedCopyRecord, dataUrl: string) => {
+    if (!dataUrl) return;
+    const w = window.open('', '_blank', 'width=420,height=520');
+    if (!w) {
+      onNotify('يرجى السماح بالنوافذ المنبثقة لطباعة رمز QR.');
+      return;
+    }
+    const link = getCopyLink(copy);
+    w.document.write(
+      `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>QR ${copy.copyNumber}</title></head>` +
+        `<body style="font-family:Cairo,system-ui,sans-serif;text-align:center;padding:24px">` +
+        `<h2>${settings.centerName || 'المركز'}</h2>` +
+        `<p><strong>${COPY_TYPE_LABELS[copy.copyType]}</strong> — ${copy.recipientName} (${copy.copyNumber})</p>` +
+        `<img src="${dataUrl}" style="width:240px;height:240px;margin:12px auto" />` +
+        `<p style="font-size:11px;direction:ltr;word-break:break-all">${link}</p>` +
+        `<script>window.onload=function(){window.print();}</script></body></html>`
+    );
+    w.document.close();
+  };
+
+  const handleStartBulkSend = () => {
+    const selected = copiesLog.filter((c) => selectedCopyIds.includes(c.copyId));
+    if (selected.length === 0) {
+      onNotify('حدد نسخة واحدة على الأقل من سجل النسخ للإرسال الجماعي.');
+      return;
+    }
+    setBulkQueue(selected);
+    setBulkIndex(0);
+  };
+
+  const handleSendCurrentBulkItem = (mode?: WhatsAppDeviceMode) => {
+    if (!bulkQueue || bulkIndex >= bulkQueue.length) return;
+    const current = bulkQueue[bulkIndex];
+    const info = buildCopyWhatsappUrls(
+      current,
+      settings.centerName || 'مركز التأهيل المتكامل',
+      settings.whatsapp || settings.phone || ''
+    );
+    if (!info.valid) {
+      onNotify(`النسخة ${current.copyNumber} (${current.recipientName}): ${info.error}`);
+      return;
+    }
+    const targetMode = mode ?? lastDevicePref ?? (isCurrentDeviceMobile ? 'mobile' : 'desktop');
+    markCopyWhatsappSent(current.copyId, targetMode);
+    setCopiesLog(loadCopiesLog());
+    openWhatsApp(info.normalizedPhone, info.message, {
+      mode: targetMode,
+      rememberChoice: Boolean(mode),
+      onNotify,
+    });
   };
 
   const handleRegenerateFile = async (copy: GeneratedCopyRecord) => {
@@ -1150,46 +1324,143 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleCopyLink(lastGeneratedCopy)}
-              className="btn btn-pri btn-sm inline-flex items-center gap-1.5"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>نسخ اللينك</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenWhatsappModal(lastGeneratedCopy)}
-              className="btn btn-suc btn-sm inline-flex items-center gap-1.5"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>إرسال واتساب</span>
-            </button>
-            <a
-              href={getCopyLink(lastGeneratedCopy)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-sec btn-sm inline-flex items-center gap-1.5"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>فتح اللينك للتجربة</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => void handleRegenerateFile(lastGeneratedCopy)}
-              className="btn btn-soft btn-sm inline-flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>تحميل ملف HTML أوفلاين</span>
-            </button>
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="flex-1 min-w-[220px] flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink(lastGeneratedCopy)}
+                  className="btn btn-pri btn-sm inline-flex items-center gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>نسخ اللينك</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenWhatsappModal(lastGeneratedCopy)}
+                  className="btn btn-suc btn-sm inline-flex items-center gap-1.5"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>إرسال واتساب</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleNativeShareCopy(lastGeneratedCopy)}
+                  className="btn btn-sec btn-sm inline-flex items-center gap-1.5"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>مشاركة</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTestSendToMyNumber(lastGeneratedCopy)}
+                  className="btn btn-sec btn-sm inline-flex items-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>إرسال تجريبي لرقمي</span>
+                </button>
+                <a
+                  href={getCopyLink(lastGeneratedCopy)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-sec btn-sm inline-flex items-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>فتح اللينك للتجربة</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleRegenerateFile(lastGeneratedCopy)}
+                  className="btn btn-soft btn-sm inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>تحميل ملف HTML أوفلاين</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-emerald-900">
+                تم حفظ النسخة فوراً في سجل النسخ بالأسفل. من الموبايل يُفتح تطبيق واتساب العادي مباشرة، ومن الكمبيوتر يُفتح واتساب ويب — اضغط إرسال فقط.
+              </p>
+            </div>
+            {inlineQrUrl && (
+              <div className="bg-white border border-emerald-300 rounded-lg p-2 flex flex-col items-center gap-1.5 shrink-0">
+                <img src={inlineQrUrl} alt="رمز QR للنسخة" className="w-28 h-28" />
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadQr(lastGeneratedCopy, inlineQrUrl)}
+                    className="btn btn-sec btn-sm text-[10.5px] px-2 py-1"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>تحميل QR</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePrintQr(lastGeneratedCopy, inlineQrUrl)}
+                    className="btn btn-sec btn-sm text-[10.5px] px-2 py-1"
+                  >
+                    <Printer className="w-3 h-3" />
+                    <span>طباعة</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-          <p className="text-[11px] text-emerald-900">
-            تم حفظ النسخة فوراً في سجل النسخ بالأسفل. سيفتح واتساب على رقم المستلم والرسالة جاهزة، اضغط إرسال فقط.
-          </p>
         </div>
       )}
+
+      {/* Editable WhatsApp Message Templates per Copy Type */}
+      <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+            <MessageCircle className="w-4 h-4 text-emerald-600" />
+            <span>قوالب رسائل واتساب (قابلة للتعديل لكل نوع نسخة)</span>
+          </h3>
+          <button
+            type="button"
+            onClick={() => setTemplatesOpen((v) => !v)}
+            className="btn btn-sec btn-sm"
+          >
+            {templatesOpen ? 'إخفاء القوالب' : 'تعديل قوالب واتساب'}
+          </button>
+        </div>
+        <p className="text-[11px] text-slate-500">
+          المتغيرات المتاحة: <span dir="ltr" className="font-mono-tabular">{'{الاسم} {نوع_النسخة} {اللينك} {الانتهاء} {كود_الطفل}'}</span>
+        </p>
+        {templatesOpen && (
+          <form onSubmit={handleSaveTemplates} className="flex flex-col gap-3">
+            {(['manager', 'secretary', 'specialist', 'parent', 'trial'] as Exclude<CopyTypeId, 'main_center'>[]).map((tKey) => (
+              <label key={tKey} className="flex flex-col gap-1">
+                <span className="font-bold text-slate-700">{COPY_TYPE_LABELS[tKey]}</span>
+                <textarea
+                  rows={4}
+                  value={waTemplates[tKey]}
+                  onChange={(e) =>
+                    setWaTemplates((prev) => ({ ...prev, [tKey]: e.target.value }))
+                  }
+                  className="w-full p-2.5 rounded border border-slate-200 bg-slate-50 text-xs leading-relaxed"
+                />
+              </label>
+            ))}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setWaTemplates(DEFAULT_COPY_WA_TEMPLATES);
+                  saveCopyWaTemplates(DEFAULT_COPY_WA_TEMPLATES);
+                  onNotify('تمت استعادة القوالب الافتراضية.');
+                }}
+                className="btn btn-sec btn-sm"
+              >
+                استعادة الافتراضي
+              </button>
+              <button type="submit" className="btn btn-suc btn-sm">
+                <Save className="w-3.5 h-3.5" />
+                <span>حفظ القوالب</span>
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
 
       {/* Smart Sync & Department Harmony Panel */}
       <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col gap-3">
@@ -1330,6 +1601,31 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
           </div>
         </div>
 
+        {selectedCopyIds.length > 0 && (
+          <div className="bg-teal-50 border border-teal-300 rounded p-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-teal-900">
+              تم تحديد {selectedCopyIds.length} نسخة للإرسال الجماعي عبر واتساب
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleStartBulkSend}
+                className="btn btn-suc btn-sm inline-flex items-center gap-1"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>إرسال جماعي بالترتيب</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedCopyIds([])}
+                className="btn btn-sec btn-sm"
+              >
+                إلغاء التحديد
+              </button>
+            </div>
+          </div>
+        )}
+
         {copiesLog.length === 0 ? (
           <div className="empty-card-state">لا توجد نسخ مولدة بعد</div>
         ) : filteredCopies.length === 0 ? (
@@ -1340,13 +1636,28 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
               const effStatus = getEffectiveCopyStatus(copy);
               const openProblems = (copy.problems || []).filter((p) => !p.resolved);
               const copyLink = getCopyLink(copy);
+              const isSelected = selectedCopyIds.includes(copy.copyId);
               return (
                 <article
                   key={copy.copyId}
-                  className="border border-slate-200 rounded-lg p-3 bg-slate-50 flex flex-col gap-2"
+                  className={`border rounded-lg p-3 flex flex-col gap-2 ${
+                    isSelected ? 'border-teal-500 bg-teal-50/40' : 'border-slate-200 bg-slate-50'
+                  }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        aria-label={`تحديد النسخة ${copy.copyNumber}`}
+                        onChange={(e) =>
+                          setSelectedCopyIds((prev) =>
+                            e.target.checked
+                              ? [...prev, copy.copyId]
+                              : prev.filter((id) => id !== copy.copyId)
+                          )
+                        }
+                      />
                       <span className="font-bold font-mono-tabular text-slate-900">
                         {copy.copyNumber}
                       </span>
@@ -1411,6 +1722,33 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
                     />
                   </div>
 
+                  {/* Delivery Tracking Steps */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10.5px]">
+                    {[
+                      { label: 'تم التوليد', at: copy.createdAt },
+                      { label: 'تم الإرسال', at: copy.whatsappSent ? copy.lastWhatsappSentAt : undefined },
+                      { label: 'تم الاستلام', at: copy.receivedAt },
+                      { label: 'تم التفعيل', at: copy.activatedAt },
+                    ].map((st) => (
+                      <div
+                        key={st.label}
+                        className={`rounded border px-2 py-1 flex flex-col ${
+                          st.at
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            : 'bg-white border-slate-200 text-slate-400'
+                        }`}
+                      >
+                        <span className="font-bold">
+                          {st.at ? '✓ ' : '○ '}
+                          {st.label}
+                        </span>
+                        <span className="text-[10px]">
+                          {st.at ? new Date(st.at).toLocaleString('ar-EG') : 'قيد الانتظار'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
                   {openProblems.length > 0 && (
                     <div className="bg-amber-50 border border-amber-200 rounded p-2 text-[11px] text-amber-900">
                       {openProblems.map((p) => (
@@ -1449,6 +1787,22 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>نسخ اللينك</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleNativeShareCopy(copy)}
+                      className="btn btn-sec btn-sm inline-flex items-center gap-1"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>مشاركة</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQrModalTarget(copy)}
+                      className="btn btn-sec btn-sm inline-flex items-center gap-1"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>QR</span>
                     </button>
                     <a
                       href={copyLink}
@@ -1983,12 +2337,10 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
                   }`}
                 >
                   <Smartphone className="w-5 h-5" />
-                  <span>إرسال واتساب - موبايل</span>
-                  {isCurrentDeviceMobile && (
-                    <span className="text-[10.5px] bg-white/20 px-2 py-0.5 rounded">
-                      هذا جهازك الحالي
-                    </span>
-                  )}
+                  <span>واتساب موبايل - فتح التطبيق</span>
+                  <span className="text-[10px] opacity-90">
+                    {isCurrentDeviceMobile ? 'هذا جهازك الحالي (whatsapp://)' : 'يفتح تطبيق واتساب العادي مباشرة'}
+                  </span>
                 </button>
 
                 <button
@@ -2001,18 +2353,40 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
                   }`}
                 >
                   <Monitor className="w-5 h-5" />
-                  <span>إرسال واتساب - كمبيوتر</span>
-                  {!isCurrentDeviceMobile && (
-                    <span className="text-[10.5px] bg-white/20 px-2 py-0.5 rounded">
-                      هذا جهازك الحالي
-                    </span>
-                  )}
+                  <span>واتساب كمبيوتر - واتساب ويب</span>
+                  <span className="text-[10px] opacity-90">
+                    {!isCurrentDeviceMobile ? 'هذا جهازك الحالي (web.whatsapp)' : 'يفتح واتساب ويب في تبويب جديد'}
+                  </span>
                 </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleTestSendToMyNumber(whatsappTarget)}
+                  className="btn btn-sec btn-sm inline-flex items-center gap-1"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>إرسال تجريبي لرقمي</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleNativeShareCopy(whatsappTarget)}
+                  className="btn btn-sec btn-sm inline-flex items-center gap-1"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>مشاركة</span>
+                </button>
+                {lastDevicePref && (
+                  <span className="text-[11px] text-slate-500">
+                    آخر اختيار محفوظ: {lastDevicePref === 'mobile' ? 'موبايل' : 'كمبيوتر'}
+                  </span>
+                )}
               </div>
 
               {whatsappTarget.whatsappSent && whatsappTarget.lastWhatsappSentAt && (
                 <p className="text-[11px] text-emerald-800 text-center">
-                  تم فتح واتساب آخر مرة في: {new Date(whatsappTarget.lastWhatsappSentAt).toLocaleString('ar-EG')} ({whatsappTarget.lastWhatsappTarget === 'mobile' ? 'موبايل' : 'كمبيوتر'})
+                  تم الإرسال واتساب آخر مرة في: {new Date(whatsappTarget.lastWhatsappSentAt).toLocaleString('ar-EG')} ({whatsappTarget.lastWhatsappTarget === 'mobile' ? 'موبايل' : 'كمبيوتر'})
                 </p>
               )}
 
@@ -2024,6 +2398,150 @@ export const CopyCenterSection: React.FC<CopyCenterSectionProps> = ({
                 >
                   إغلاق
                 </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* QR Code Modal (4-way close) */}
+      {qrModalTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="رمز QR للنسخة"
+          onClick={() => setQrModalTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-slate-200 rounded-lg max-w-sm w-full p-4 flex flex-col items-center gap-3 text-center"
+          >
+            <div className="w-full flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                رمز QR — {qrModalTarget.copyNumber}
+              </h3>
+              <button type="button" onClick={() => setQrModalTarget(null)} aria-label="إغلاق">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">
+              {qrModalTarget.recipientName} — {COPY_TYPE_LABELS[qrModalTarget.copyType]}
+            </p>
+            {qrDataUrl ? (
+              <img src={qrDataUrl} alt="QR Code" className="w-56 h-56 border border-slate-200 rounded p-1" />
+            ) : (
+              <p className="text-xs text-slate-500">جارٍ توليد رمز QR...</p>
+            )}
+            <p dir="ltr" className="text-[10.5px] font-mono-tabular text-slate-500 break-all">
+              {getCopyLink(qrModalTarget)}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleDownloadQr(qrModalTarget, qrDataUrl)}
+                disabled={!qrDataUrl}
+                className="btn btn-pri btn-sm inline-flex items-center gap-1"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>تحميل QR</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePrintQr(qrModalTarget, qrDataUrl)}
+                disabled={!qrDataUrl}
+                className="btn btn-sec btn-sm inline-flex items-center gap-1"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>طباعة QR</span>
+              </button>
+              <button type="button" onClick={() => setQrModalTarget(null)} className="btn btn-sec btn-sm">
+                إغلاق
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk WhatsApp Send Queue Modal (4-way close) */}
+      {bulkQueue && bulkQueue.length > 0 && (() => {
+        const cur = bulkQueue[Math.min(bulkIndex, bulkQueue.length - 1)];
+        const isLast = bulkIndex >= bulkQueue.length - 1;
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="الإرسال الجماعي عبر واتساب"
+            onClick={() => setBulkQueue(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white border border-slate-200 rounded-lg max-w-md w-full p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h3 className="text-sm font-bold text-slate-900">
+                  الإرسال الجماعي ({bulkIndex + 1} من {bulkQueue.length})
+                </h3>
+                <button type="button" onClick={() => setBulkQueue(null)} aria-label="إغلاق">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded p-3 flex flex-col gap-1">
+                <span className="font-bold text-slate-900">
+                  {cur.copyNumber} — {cur.recipientName}
+                </span>
+                <span className="text-slate-600">{COPY_TYPE_LABELS[cur.copyType]}</span>
+                <span dir="ltr" className="text-xs font-mono-tabular text-slate-700">
+                  {cur.recipientPhone || 'بدون رقم'}
+                </span>
+              </div>
+              <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded p-2">
+                اضغط فتح واتساب لإرسال هذه النسخة، وبعد الإرسال اضغط التالي للانتقال للمستلم التالي.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleSendCurrentBulkItem('mobile')}
+                  className="btn btn-suc btn-sm justify-center"
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>فتح واتساب موبايل</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSendCurrentBulkItem('desktop')}
+                  className="btn btn-pri btn-sm justify-center"
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  <span>فتح واتساب كمبيوتر</span>
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <button type="button" onClick={() => setBulkQueue(null)} className="btn btn-sec btn-sm">
+                  إغلاق
+                </button>
+                {isLast ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkQueue(null);
+                      setSelectedCopyIds([]);
+                      onNotify('اكتمل الإرسال الجماعي لجميع النسخ المحددة.');
+                    }}
+                    className="btn btn-suc btn-sm"
+                  >
+                    إنهاء
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setBulkIndex((i) => Math.min(bulkQueue.length - 1, i + 1))}
+                    className="btn btn-pri btn-sm"
+                  >
+                    التالي ({bulkIndex + 2} من {bulkQueue.length})
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -18,7 +18,7 @@ import {
 import { getLocalDateKey, smartSearch } from '../core/arabicUtils';
 import { getTableRecords, putTableRecord } from '../core/database';
 import { useForceCloseModals } from '../core/modalManager';
-import { buildWhatsappChatUrl, isRealWhatsappPhone } from '../core/notificationsEngine';
+import { buildWhatsappChatUrl, isRealWhatsappPhone, openWhatsApp } from '../core/notificationsEngine';
 import {
   formatTimeArabic,
   generateWorkingTimeSlots,
@@ -1086,8 +1086,10 @@ export const SessionsScreen: React.FC<SessionsScreenProps> = ({
               return (
                 <a
                   href={buildWhatsappChatUrl(waPhone, reminderText)}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openWhatsApp(waPhone, reminderText, { onNotify });
+                  }}
                   className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs text-emerald-700"
                 >
                   <MessageCircle className="w-3 h-3" />

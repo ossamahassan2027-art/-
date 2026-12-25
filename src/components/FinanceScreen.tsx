@@ -40,7 +40,7 @@ import {
   restoreRecord,
 } from '../core/database';
 import { useForceCloseModals } from '../core/modalManager';
-import { buildWhatsappChatUrl, isRealWhatsappPhone } from '../core/notificationsEngine';
+import { buildWhatsappChatUrl, isRealWhatsappPhone, openWhatsApp } from '../core/notificationsEngine';
 import {
   computeDoctorMonthlyAccount,
   computeSpecialistMonthlyAccount,
@@ -2336,8 +2336,14 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
                               kid.guardianWhatsapp || kid.guardianPhone,
                               instReminderMsg
                             )}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              openWhatsApp(
+                                kid.guardianWhatsapp || kid.guardianPhone,
+                                instReminderMsg,
+                                { onNotify }
+                              );
+                            }}
                             className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-medium text-amber-900"
                           >
                             <MessageCircle className="w-3 h-3" />
@@ -2799,8 +2805,14 @@ export const FinanceScreen: React.FC<FinanceScreenProps> = ({
                           acct.trainee.whatsapp || acct.trainee.phone,
                           `مرحباً أ/ ${acct.trainee.fullName}، بخصوص برنامج ${acct.trainee.trainingType} في ${settings.centerName}.`
                         )}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openWhatsApp(
+                            acct.trainee.whatsapp || acct.trainee.phone,
+                            `مرحباً أ/ ${acct.trainee.fullName}، بخصوص برنامج ${acct.trainee.trainingType} في ${settings.centerName}.`,
+                            { onNotify }
+                          );
+                        }}
                         className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-700"
                       >
                         <MessageCircle className="w-3 h-3" />

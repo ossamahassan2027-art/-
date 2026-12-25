@@ -15,6 +15,13 @@ import type {
 } from '../types/system';
 import { getLocalDateKey } from './arabicUtils';
 import { recordAutoSaveTimestamp } from './backupManager';
+import {
+  buildWhatsAppLinks,
+  isMobileDevice as sharedIsMobileDevice,
+  normalizeWhatsAppPhone,
+} from './whatsappLauncher';
+
+export const WA_TEMPLATES_STORAGE_KEY = 'rehab_copy_wa_templates_v1';
 
 export const DEVICE_FP_KEY = 'rehab_device_fp_v1';
 export const COPIES_LOG_KEY = 'rehab_copies_log_v1';
@@ -375,12 +382,6 @@ export function getEffectiveCopyStatus(copy: GeneratedCopyRecord): CopyStatusLab
 
 // --- Phone Normalization, Share URL & Device Detection Helpers ---
 
-function convertArabicDigitsToAscii(input: string): string {
-  return String(input || '')
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
-}
-
 /**
  * Normalizes Egyptian phone numbers starting with 01 into international format 201xxxxxxxxx.
  * Rejects empty or invalid numbers with a clear Arabic error message.
@@ -390,74 +391,11 @@ export function normalizeEgyptPhone(raw: string): {
   normalized: string;
   error?: string;
 } {
-  const ascii = convertArabicDigitsToAscii(raw).trim();
-  if (!ascii) {
-    return {
-      valid: false,
-      normalized: '',
-      error: 'يرجى إدخال رقم موبايل المستلم أولاً قبل الإرسال على واتساب.',
-    };
-  }
-  let digits = ascii.replace(/\D+/g, '');
-  if (!digits) {
-    return {
-      valid: false,
-      normalized: '',
-      error: 'رقم الموبايل غير صحيح. يرجى كتابة أرقام فقط مثل: 01012345678.',
-    };
-  }
-  // Strip international prefix 00
-  if (digits.startsWith('00')) {
-    digits = digits.slice(2);
-  }
-  // Egyptian mobile: 010 / 011 / 012 / 015 + 8 digits (11 digits total)
-  if (/^01[0125]\d{8}$/.test(digits)) {
-    return { valid: true, normalized: `2${digits}` };
-  }
-  // Egyptian mobile missing leading 0: 10 / 11 / 12 / 15 + 8 digits (10 digits)
-  if (/^1[0125]\d{8}$/.test(digits)) {
-    return { valid: true, normalized: `20${digits}` };
-  }
-  // Already in Egyptian international format 201[0125]xxxxxxxx (12 digits)
-  if (/^201[0125]\d{8}$/.test(digits)) {
-    return { valid: true, normalized: digits };
-  }
-  // Other valid Egyptian local numbers starting with 01 but wrong length
-  if (digits.startsWith('01')) {
-    return {
-      valid: false,
-      normalized: '',
-      error: 'رقم الموبايل المصري غير مكتمل أو غير صحيح (يجب أن يكون 11 رقم يبدأ بـ 010 أو 011 أو 012 أو 015).',
-    };
-  }
-  if (digits.startsWith('201')) {
-    return {
-      valid: false,
-      normalized: '',
-      error: 'رقم الموبايل الدولي غير مكتمل (يجب أن يكون 12 رقم بصيغة 201xxxxxxxxx).',
-    };
-  }
-  // Allow other valid international numbers (10..15 digits, not starting with 0)
-  if (!digits.startsWith('0') && digits.length >= 10 && digits.length <= 15) {
-    return { valid: true, normalized: digits };
-  }
-  return {
-    valid: false,
-    normalized: '',
-    error: 'رقم الموبايل غير صحيح. مثال صحيح: 01012345678 أو 201012345678.',
-  };
+  return normalizeWhatsAppPhone(raw);
 }
 
 export function isMobileDevice(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Huawei|HarmonyOS/i.test(ua)) {
-    return true;
-  }
-  if (typeof window !== 'undefined' && navigator.maxTouchPoints > 1 && window.innerWidth <= 900) {
-    return true;
-  }
-  return false;
+  return sharedIsMobileDevice();
 }
 
 export function buildCopyShareUrl(
@@ -699,12 +637,130 @@ export function markCopyWhatsappSent(
   return updated;
 }
 
+export function markCopyReceived(copyId: string): GeneratedCopyRecord | null {
+  const now = new Date().toISOString();
+  const updated = updateCopyRecord(copyId, (prev) => {
+    if (prev.receivedAt) return prev;
+    return {
+      ...prev,
+      receivedAt: now,
+      lastFollowUpAt: now,
+      activityLog: [
+        {
+          id: `act_recv_${Date.now()}`,
+          copyId: prev.copyId,
+          copyNumber: prev.copyNumber,
+          actorName: prev.recipientName,
+          actorRole: prev.copyType,
+          action: 'تم الاستلام',
+          details: 'تم فتح رابط النسخة لأول مرة',
+          timestamp: now,
+        },
+        ...(prev.activityLog || []),
+      ],
+    };
+  });
+  return updated;
+}
+
+export function markCopyActivated(copyId: string): GeneratedCopyRecord | null {
+  const now = new Date().toISOString();
+  const updated = updateCopyRecord(copyId, (prev) => {
+    if (prev.activatedAt) return prev;
+    return {
+      ...prev,
+      receivedAt: prev.receivedAt || now,
+      activatedAt: now,
+      lastFollowUpAt: now,
+      activityLog: [
+        {
+          id: `act_act_${Date.now()}`,
+          copyId: prev.copyId,
+          copyNumber: prev.copyNumber,
+          actorName: prev.recipientName,
+          actorRole: prev.copyType,
+          action: 'تم التفعيل',
+          details: 'تم تفعيل النسخة وفتحها بنجاح على الجهاز',
+          timestamp: now,
+        },
+        ...(prev.activityLog || []),
+      ],
+    };
+  });
+  return updated;
+}
+
 export function deleteCopyFromLog(copyId: string): boolean {
   const list = loadCopiesLog();
   const next = list.filter((item) => item.copyId !== copyId);
   if (next.length === list.length) return false;
   saveCopiesLog(next);
   return true;
+}
+
+// --- Editable WhatsApp Message Templates per Copy Type ---
+export type CopyWaTemplatesMap = Record<Exclude<CopyTypeId, 'main_center'>, string>;
+
+export const HOME_SCREEN_HINT_LINE =
+  'لإضافة البرنامج للشاشة الرئيسية كتطبيق: افتح الرابط ثم من قائمة المتصفح اختر "إضافة إلى الشاشة الرئيسية".';
+
+export const DEFAULT_COPY_WA_TEMPLATES: CopyWaTemplatesMap = {
+  manager: [
+    'السلام عليكم {الاسم}',
+    'تم تجهيز {نوع_النسخة} الخاصة بحضرتك.',
+    'الرابط: {اللينك}',
+    'الصلاحية: {الانتهاء}',
+    'طريقة الفتح: تفتح مباشرة بدون باسورد على جهاز واحد.',
+    HOME_SCREEN_HINT_LINE,
+  ].join('\n'),
+  secretary: [
+    'السلام عليكم {الاسم}',
+    'تم تجهيز {نوع_النسخة} الخاصة بحضرتك.',
+    'الرابط: {اللينك}',
+    'الصلاحية: {الانتهاء}',
+    'طريقة الفتح: تفتح مباشرة بدون باسورد على جهاز واحد.',
+    HOME_SCREEN_HINT_LINE,
+  ].join('\n'),
+  specialist: [
+    'السلام عليكم {الاسم}',
+    'تم تجهيز {نوع_النسخة} الخاصة بحضرتك لمتابعة الحالات المسندة إليك.',
+    'الرابط: {اللينك}',
+    'الصلاحية: {الانتهاء}',
+    'طريقة الفتح: تفتح مباشرة بدون باسورد على جهاز واحد.',
+    HOME_SCREEN_HINT_LINE,
+  ].join('\n'),
+  parent: [
+    'السلام عليكم {الاسم}',
+    'تم تجهيز {نوع_النسخة} لمتابعة حالة الطفل.',
+    'الرابط: {اللينك}',
+    'كود الطفل لفتح النسخة: {كود_الطفل}',
+    'الصلاحية: {الانتهاء}',
+    'طريقة الفتح: افتح اللينك واكتب كود الطفل المذكور بالأعلى.',
+    HOME_SCREEN_HINT_LINE,
+  ].join('\n'),
+  trial: [
+    'السلام عليكم {الاسم}',
+    'تم تجهيز {نوع_النسخة} لتجربة النظام.',
+    'الرابط: {اللينك}',
+    'تنتهي في: {الانتهاء}',
+    'طريقة الفتح: تفتح مباشرة بدون باسورد على جهاز واحد.',
+    HOME_SCREEN_HINT_LINE,
+  ].join('\n'),
+};
+
+export function loadCopyWaTemplates(): CopyWaTemplatesMap {
+  const saved = safeRead<Partial<CopyWaTemplatesMap>>(WA_TEMPLATES_STORAGE_KEY, {});
+  return {
+    manager: saved.manager?.trim() ? saved.manager : DEFAULT_COPY_WA_TEMPLATES.manager,
+    secretary: saved.secretary?.trim() ? saved.secretary : DEFAULT_COPY_WA_TEMPLATES.secretary,
+    specialist: saved.specialist?.trim() ? saved.specialist : DEFAULT_COPY_WA_TEMPLATES.specialist,
+    parent: saved.parent?.trim() ? saved.parent : DEFAULT_COPY_WA_TEMPLATES.parent,
+    trial: saved.trial?.trim() ? saved.trial : DEFAULT_COPY_WA_TEMPLATES.trial,
+  };
+}
+
+export function saveCopyWaTemplates(next: CopyWaTemplatesMap): boolean {
+  return safeWrite(WA_TEMPLATES_STORAGE_KEY, next);
 }
 
 // --- WhatsApp Helper ---
@@ -715,20 +771,30 @@ export function buildCopyWhatsappMessage(
 ): string {
   const link = copy.shareUrl || buildCopyShareUrl(copy);
   const contactLine = (centerPhone || '').trim();
-  const lines = [
-    `السلام عليكم ${copy.recipientName}`,
-    `تم تجهيز ${COPY_TYPE_LABELS[copy.copyType]} الخاصة بحضرتك من ${centerName || 'المركز'}.`,
-    `رقم النسخة: ${copy.copyNumber}`,
-    `الرابط: ${link}`,
-    copy.expiresAt ? `تاريخ الانتهاء: ${copy.expiresAt}` : 'الصلاحية: بدون انتهاء',
-    copy.copyType === 'parent' && copy.childCode
-      ? `طريقة الفتح: افتح اللينك واكتب كود الطفل التالي: ${copy.childCode}`
-      : 'طريقة الفتح: تفتح مباشرة بدون باسورد على جهاز واحد.',
-  ];
-  if (contactLine) {
-    lines.push(`للتواصل مع المركز: ${contactLine}`);
+  const expiryText = copy.expiresAt ? copy.expiresAt : 'بدون انتهاء';
+  const templates = loadCopyWaTemplates();
+  const templateKey = (
+    copy.copyType === 'main_center' ? 'manager' : copy.copyType
+  ) as Exclude<CopyTypeId, 'main_center'>;
+  const rawTemplate = templates[templateKey] || DEFAULT_COPY_WA_TEMPLATES[templateKey];
+
+  let body = rawTemplate
+    .replaceAll('{الاسم}', copy.recipientName || '')
+    .replaceAll('{نوع_النسخة}', COPY_TYPE_LABELS[copy.copyType])
+    .replaceAll('{اللينك}', link)
+    .replaceAll('{الانتهاء}', expiryText)
+    .replaceAll('{كود_الطفل}', copy.childCode || '');
+
+  if (centerName && !body.includes(centerName)) {
+    body += `\n${centerName}`;
   }
-  return lines.join('\n');
+  if (!body.includes('الشاشة الرئيسية')) {
+    body += `\n${HOME_SCREEN_HINT_LINE}`;
+  }
+  if (contactLine && !body.includes(contactLine)) {
+    body += `\nللتواصل مع المركز: ${contactLine}`;
+  }
+  return body.trim();
 }
 
 export function buildCopyWhatsappUrls(
@@ -743,26 +809,31 @@ export function buildCopyWhatsappUrls(
   message: string;
   mobileUrl: string;
   desktopUrl: string;
+  androidIntentUrl: string;
+  waMeFallbackUrl: string;
 } {
-  const phoneCheck = normalizeEgyptPhone(phoneOverride ?? copy.recipientPhone ?? '');
   const message = buildCopyWhatsappMessage(copy, centerName, centerPhone);
-  const encoded = encodeURIComponent(message);
-  if (!phoneCheck.valid) {
+  const links = buildWhatsAppLinks(phoneOverride ?? copy.recipientPhone ?? '', message);
+  if (!links.valid) {
     return {
       valid: false,
-      error: phoneCheck.error,
+      error: links.error,
       normalizedPhone: '',
       message,
       mobileUrl: '',
       desktopUrl: '',
+      androidIntentUrl: '',
+      waMeFallbackUrl: '',
     };
   }
   return {
     valid: true,
-    normalizedPhone: phoneCheck.normalized,
+    normalizedPhone: links.normalizedPhone,
     message,
-    mobileUrl: `https://wa.me/${phoneCheck.normalized}?text=${encoded}`,
-    desktopUrl: `https://web.whatsapp.com/send?phone=${phoneCheck.normalized}&text=${encoded}`,
+    mobileUrl: links.deepLink, // ALWAYS whatsapp:// deep link for mobile!
+    desktopUrl: links.webUrl,
+    androidIntentUrl: links.androidIntentUrl,
+    waMeFallbackUrl: links.waMeFallbackUrl,
   };
 }
 
@@ -773,7 +844,7 @@ export function buildCopyWhatsappUrl(
 ): string {
   const res = buildCopyWhatsappUrls(copy, centerName, centerPhone);
   if (res.valid) return res.mobileUrl;
-  return `https://wa.me/?text=${encodeURIComponent(res.message)}`;
+  return `whatsapp://send?text=${encodeURIComponent(res.message)}`;
 }
 
 // --- Update File (Offline Remote Control) ---
@@ -1328,10 +1399,19 @@ export function buildActivatedCopyHtml(
           '<button class="btn btn-suc" style="margin-top:8px" onclick="generateParentCopyFromHere()">توليد نسخة ولي أمر مفعلة</button></div>' +
           '<div class="card"><strong>النسخ الصادرة لأولياء الأمور (' + pLog.length + '):</strong>' +
           (pLog.length === 0 ? '<p>لم يتم إصدار نسخ أولياء أمور بعد.</p>' : pLog.map(x => {
-            const digits = String(x.recipientPhone || '').replace(/\\D+/g, '');
-            const msg = encodeURIComponent('السلام عليكم ' + x.recipientName + '\\nمرفق نسخة ولي الأمر الخاصة بالطفل: ' + x.childName + '\\nكود الطفل لفتح النسخة أول مرة: ' + x.childCode);
-            const wa = digits ? 'https://wa.me/' + digits + '?text=' + msg : 'https://wa.me/?text=' + msg;
-            return '<p style="font-size:12px">' + escHtml(x.copyNumber) + ' — ' + escHtml(x.childName) + ' (' + escHtml(x.childCode) + ') — ' + escHtml(x.recipientName) + ' <a class="btn btn-suc" style="padding:3px 8px;font-size:11px;text-decoration:none" target="_blank" rel="noopener noreferrer" href="' + wa + '">واتساب</a></p>';
+            let digits = String(x.recipientPhone || '').replace(/\\D+/g, '');
+            if (digits.startsWith('00')) digits = digits.slice(2);
+            if (/^01[0125]\\d{8}$/.test(digits)) digits = '2' + digits;
+            const rawMsg = 'السلام عليكم ' + x.recipientName + '\\nمرفق نسخة ولي الأمر الخاصة بالطفل: ' + x.childName + '\\nكود الطفل لفتح النسخة أول مرة: ' + x.childCode + '\\nلإضافة البرنامج للشاشة الرئيسية كتطبيق: افتح الرابط ثم من قائمة المتصفح اختر "إضافة إلى الشاشة الرئيسية".';
+            const msg = encodeURIComponent(rawMsg);
+            const isMob = /Android|iPhone|iPad|iPod|Huawei|HarmonyOS/i.test(navigator.userAgent || '');
+            const waDeep = 'whatsapp://send?phone=' + digits + '&text=' + msg;
+            const waWeb = 'https://web.whatsapp.com/send?phone=' + digits + '&text=' + msg;
+            const waSafeUrl = (isMob ? waDeep : waWeb).replace(/'/g, '%27');
+            const waClickJs = isMob
+              ? "window.location.href='" + waSafeUrl + "';"
+              : "window.open('" + waSafeUrl + "','_blank','noopener');";
+            return '<p style="font-size:12px">' + escHtml(x.copyNumber) + ' — ' + escHtml(x.childName) + ' (' + escHtml(x.childCode) + ') — ' + escHtml(x.recipientName) + ' <button type="button" class="btn btn-suc" style="padding:3px 8px;font-size:11px" onclick="' + waClickJs + '">واتساب</button></p>';
           }).join('')) + '</div>';
         return;
       }

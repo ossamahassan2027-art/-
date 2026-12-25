@@ -36,7 +36,7 @@ import {
 } from '../core/database';
 import { useForceCloseModals } from '../core/modalManager';
 import { computeTraineeAccount } from '../core/financeEngine';
-import { buildWhatsappChatUrl, isRealWhatsappPhone } from '../core/notificationsEngine';
+import { buildWhatsappChatUrl, isRealWhatsappPhone, openWhatsApp } from '../core/notificationsEngine';
 import type {
   AutofillConfirmationRequest,
   BaseEntityRecord,
@@ -1205,8 +1205,14 @@ export const TrainingScreen: React.FC<TrainingScreenProps> = ({
                           waPhone,
                           `مرحباً ${tr.fullName} — تفاصيل تدريب ${tr.trainingType} في ${settings.centerName}`
                         )}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openWhatsApp(
+                            waPhone,
+                            `مرحباً ${tr.fullName} — تفاصيل تدريب ${tr.trainingType} في ${settings.centerName}`,
+                            { onNotify }
+                          );
+                        }}
                         className="inline-flex items-center gap-1 h-7 px-2 rounded border border-emerald-200 bg-emerald-50 text-emerald-800"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />

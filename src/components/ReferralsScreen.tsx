@@ -26,7 +26,7 @@ import {
   restoreRecord,
 } from '../core/database';
 import { useForceCloseModals } from '../core/modalManager';
-import { buildWhatsappChatUrl, isRealWhatsappPhone } from '../core/notificationsEngine';
+import { buildWhatsappChatUrl, isRealWhatsappPhone, openWhatsApp } from '../core/notificationsEngine';
 import { computeDoctorMonthlyAccount } from '../core/financeEngine';
 import type {
   AutofillConfirmationRequest,
@@ -553,8 +553,14 @@ export const ReferralsScreen: React.FC<ReferralsScreenProps> = ({
                           doc.whatsapp || doc.phone,
                           `تحية طيبة د/ ${doc.fullName}، بخصوص الحالات المحولة من ${settings.centerName}.`
                         )}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openWhatsApp(
+                            doc.whatsapp || doc.phone,
+                            `تحية طيبة د/ ${doc.fullName}، بخصوص الحالات المحولة من ${settings.centerName}.`,
+                            { onNotify }
+                          );
+                        }}
                         className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-700"
                       >
                         <MessageCircle className="w-3 h-3" />
@@ -925,8 +931,21 @@ export const ReferralsScreen: React.FC<ReferralsScreenProps> = ({
                           })
                           .join('\n')}`
                       )}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openWhatsApp(
+                          viewingDoctor.whatsapp || viewingDoctor.phone,
+                          `تحية طيبة د/ ${viewingDoctor.fullName}\nملخص الحالات المحولة في ${settings.centerName}:\nعدد الحالات: ${docCases.length}\n${docCases
+                            .slice(0, 5)
+                            .map((c) => {
+                              const kidStatus =
+                                childrenList.find((k) => k.id === c.childId)?.status || 'غير محدد';
+                              return `- ${c.childName} (${c.childCode}) — الحالة: ${kidStatus}`;
+                            })
+                            .join('\n')}`,
+                          { onNotify }
+                        );
+                      }}
                       className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-700"
                     >
                       <MessageCircle className="w-3 h-3" />
@@ -992,8 +1011,14 @@ export const ReferralsScreen: React.FC<ReferralsScreenProps> = ({
                         reportDoctor.whatsapp || reportDoctor.phone,
                         `تحية طيبة د/ ${reportDoctor.fullName}\nكشف حساب شهر ${reportMonth} — ${settings.centerName}:\nمحول للمركز: ${monthlyAccount.incomingCount}\nمحول للطبيب: ${monthlyAccount.outgoingCount}\nالمستحق: ${monthlyAccount.dueAmount !== null ? `${monthlyAccount.dueAmount} ${settings.currency}` : monthlyAccount.noteText}`
                       )}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openWhatsApp(
+                          reportDoctor.whatsapp || reportDoctor.phone,
+                          `تحية طيبة د/ ${reportDoctor.fullName}\nكشف حساب شهر ${reportMonth} — ${settings.centerName}:\nمحول للمركز: ${monthlyAccount.incomingCount}\nمحول للطبيب: ${monthlyAccount.outgoingCount}\nالمستحق: ${monthlyAccount.dueAmount !== null ? `${monthlyAccount.dueAmount} ${settings.currency}` : monthlyAccount.noteText}`,
+                          { onNotify }
+                        );
+                      }}
                       className="inline-flex items-center gap-1 h-8 px-3 rounded border border-slate-200 bg-slate-50 text-xs text-slate-700"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />

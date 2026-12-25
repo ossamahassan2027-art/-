@@ -42,9 +42,12 @@ import {
   getOrCreateDeviceId,
   loadCopiesLog,
   loadUserLoginConfig,
+  markCopyActivated,
+  markCopyReceived,
   parseCopyLinkParams,
   verifyOptionalUserLogin,
 } from './core/copyCenterEngine';
+import { WA_NOTIFY_EVENT } from './core/whatsappLauncher';
 import { forceCloseAllModals, requestCloseTopModal } from './core/modalManager';
 import { ALL_21_TABLES, getScreenById, SCREENS } from './core/navigation';
 import type {
@@ -148,6 +151,16 @@ export default function App() {
     const timer = window.setTimeout(() => setToastMessage(null), 2800);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
+
+  // Forward shared openWhatsApp notices/validation errors to the app toast
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: string }>).detail;
+      if (detail?.message) showToast(detail.message);
+    };
+    window.addEventListener(WA_NOTIFY_EVENT, handler);
+    return () => window.removeEventListener(WA_NOTIFY_EVENT, handler);
+  }, [showToast]);
 
   // Apply theme.css data attributes & dynamic custom color overrides cleanly
   useEffect(() => {
@@ -517,6 +530,23 @@ export default function App() {
     };
   }, [copyLinkParams, copyLinkRecord, settings]);
 
+  // Track delivery status automatically when a non-main copy link is opened
+  useEffect(() => {
+    if (!copyLinkParams || copyLinkParams.role === 'main_center') return;
+    try {
+      markCopyReceived(copyLinkParams.copyId);
+      const isStopped = copyLinkRecord?.status === 'موقوفة';
+      const isExpired = copyDaysLeft !== null && copyDaysLeft < 0;
+      if (!isStopped && !isExpired && !copyLinkDeviceBlocked) {
+        if (copyLinkParams.role !== 'parent' || parentLinkUnlocked) {
+          markCopyActivated(copyLinkParams.copyId);
+        }
+      }
+    } catch {
+      // non-blocking delivery tracking
+    }
+  }, [copyLinkParams, copyLinkRecord?.status, copyDaysLeft, copyLinkDeviceBlocked, parentLinkUnlocked]);
+
   if (parentViewParams) {
     return (
       <ParentPortalView
@@ -622,6 +652,7 @@ export default function App() {
                 }
                 try {
                   localStorage.setItem(`rehab_parent_unlocked_${copyLinkParams.copyId}`, '1');
+                  markCopyActivated(copyLinkParams.copyId);
                 } catch {
                   // ignore
                 }

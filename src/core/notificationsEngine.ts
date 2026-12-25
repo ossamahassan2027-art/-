@@ -1,6 +1,11 @@
 import { getLocalDateKey } from './arabicUtils';
 import { getChildFinancialSummary, getChildPrepaidPackageStatus } from './financeEngine';
 import { formatTimeArabic, getChildrenWithoutSessionFor14Days } from './sessionEngine';
+import {
+  buildWhatsAppLinks,
+  normalizeWhatsAppPhone,
+  openWhatsApp,
+} from './whatsappLauncher';
 import type {
   AutoAlertToggles,
   AutoAlertType,
@@ -41,19 +46,22 @@ export const AUTO_ALERT_LABELS: Record<AutoAlertType, string> = {
   subscriptionEnded: 'انتهاء اشتراك',
 };
 
+export { openWhatsApp };
+
 export function normalizeWhatsappDigits(phone: string): string {
+  const res = normalizeWhatsAppPhone(phone);
+  if (res.valid) return res.normalized;
   return (phone || '').replace(/[^\d]/g, '');
 }
 
 export function isRealWhatsappPhone(phone: string): boolean {
-  const digits = normalizeWhatsappDigits(phone);
-  return digits.length >= 8;
+  return normalizeWhatsAppPhone(phone).valid;
 }
 
 export function buildWhatsappChatUrl(phone: string, message: string): string {
-  const digits = normalizeWhatsappDigits(phone);
-  if (!digits) return '#';
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+  const res = buildWhatsAppLinks(phone, message);
+  if (!res.valid) return '#';
+  return res.waMeFallbackUrl;
 }
 
 /**

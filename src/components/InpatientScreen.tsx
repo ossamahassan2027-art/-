@@ -24,7 +24,7 @@ import {
 } from '../core/arabicUtils';
 import { getTableRecords, putTableRecord } from '../core/database';
 import { useForceCloseModals } from '../core/modalManager';
-import { buildWhatsappChatUrl, isRealWhatsappPhone } from '../core/notificationsEngine';
+import { buildWhatsappChatUrl, isRealWhatsappPhone, openWhatsApp } from '../core/notificationsEngine';
 import { formatTimeArabic, timeToMinutes } from '../core/sessionEngine';
 import type {
   AutofillConfirmationRequest,
@@ -1292,8 +1292,10 @@ export const InpatientScreen: React.FC<InpatientScreenProps> = ({
                   return isRealWhatsappPhone(phone) ? (
                     <a
                       href={buildWhatsappChatUrl(phone, summary)}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openWhatsApp(phone, summary, { onNotify });
+                      }}
                       className="no-print inline-flex items-center gap-1.5 h-8 px-3 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />

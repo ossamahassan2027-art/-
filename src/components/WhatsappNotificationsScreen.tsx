@@ -29,6 +29,7 @@ import {
   buildWhatsappChatUrl,
   generateRealAutoAlerts,
   isRealWhatsappPhone,
+  openWhatsApp,
 } from '../core/notificationsEngine';
 import { generateWeeklyAutoCaseReports, type WeeklyAutoReportItem } from '../core/reportsEngine';
 import type {
@@ -458,22 +459,30 @@ export const WhatsappNotificationsScreen: React.FC<WhatsappNotificationsScreenPr
   };
 
   const handleRecordAndPrepareIndividualSend = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
     const rec = allRecipients.find((r) => r.key === fRecipientKey);
     if (!rec) {
-      e.preventDefault();
       onNotify('يرجى اختيار المستلم أولاً.');
       return;
     }
     if (!isRealWhatsappPhone(fWhatsappPhone)) {
-      e.preventDefault();
       onNotify('ممنوع الإرسال: لا يوجد رقم واتساب حقيقي مسجل لهذا المستلم.');
       return;
     }
     if (!fMessageText.trim()) {
-      e.preventDefault();
       onNotify('يرجى كتابة نص الرسالة قبل الإرسال.');
       return;
     }
+
+    const fullMessageText = [
+      fMessageText.trim(),
+      ...fCustomFields
+        .filter((cf) => cf.value.trim())
+        .map((cf) => `${cf.label}: ${cf.value}`),
+    ].join('\n');
+
+    // Open normal WhatsApp synchronously inside the click gesture (critical for mobile/Huawei)
+    openWhatsApp(fWhatsappPhone, fullMessageText, { onNotify });
 
     const now = new Date().toISOString();
     const record: WhatsappMessageLogRecord = {
@@ -1208,8 +1217,6 @@ export const WhatsappNotificationsScreen: React.FC<WhatsappNotificationsScreenPr
                           )
                         : '#'
                     }
-                    target={canOpenIndividualWa ? '_blank' : undefined}
-                    rel="noopener noreferrer"
                     onClick={handleRecordAndPrepareIndividualSend}
                     className={`inline-flex items-center gap-1.5 h-9 px-4 rounded text-xs font-medium text-white ${
                       canOpenIndividualWa ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-400'
@@ -1273,9 +1280,9 @@ export const WhatsappNotificationsScreen: React.FC<WhatsappNotificationsScreenPr
                         {hasPhone ? (
                           <a
                             href={buildWhatsappChatUrl(w.guardianWhatsapp, waText)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={async () => {
+                            onClick={async (e) => {
+                              e.preventDefault();
+                              openWhatsApp(w.guardianWhatsapp, waText, { onNotify });
                               const now = new Date().toISOString();
                               await putTableRecord('notifications', {
                                 id: uid('wa_wk'),
@@ -1362,8 +1369,10 @@ export const WhatsappNotificationsScreen: React.FC<WhatsappNotificationsScreenPr
                       </button>
                       <a
                         href={buildWhatsappChatUrl(log.whatsappPhone, log.messageText)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openWhatsApp(log.whatsappPhone, log.messageText, { onNotify });
+                        }}
                         className="inline-flex items-center gap-1 h-7 px-2.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white"
                       >
                         <Send className="w-3.5 h-3.5" />
@@ -1532,9 +1541,11 @@ export const WhatsappNotificationsScreen: React.FC<WhatsappNotificationsScreenPr
                       {sm.status === 'مجدولة' && (
                         <a
                           href={buildWhatsappChatUrl(sm.whatsappPhone, sm.messageText)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => handleSendScheduledNow(sm)}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            openWhatsApp(sm.whatsappPhone, sm.messageText, { onNotify });
+                            handleSendScheduledNow(sm);
+                          }}
                           className="inline-flex items-center gap-1 h-8 px-3 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
@@ -1765,9 +1776,11 @@ export const WhatsappNotificationsScreen: React.FC<WhatsappNotificationsScreenPr
                       </div>
                       <a
                         href={buildWhatsappChatUrl(rec.whatsappPhone, activeBulkQueue.messageText)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => handleMarkBulkRecipientSent(activeBulkQueue, rec.id)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openWhatsApp(rec.whatsappPhone, activeBulkQueue.messageText, { onNotify });
+                          handleMarkBulkRecipientSent(activeBulkQueue, rec.id);
+                        }}
                         className={`inline-flex items-center gap-1 h-7 px-3 rounded text-xs font-medium ${
                           isSent
                             ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'

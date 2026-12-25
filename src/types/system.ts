@@ -1271,6 +1271,8 @@ export interface GeneratedCopyRecord {
   whatsappSent?: boolean;
   lastWhatsappSentAt?: string;
   lastWhatsappTarget?: 'mobile' | 'desktop';
+  receivedAt?: string;
+  activatedAt?: string;
   notes: string;
   problems: CopyProblemRecord[];
   activityLog: CopyActivityEntry[];
